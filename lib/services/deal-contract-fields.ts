@@ -30,6 +30,7 @@ export const DEAL_CONTRACT_IDENTITY_FIELDS = [
   ["actualPayment", "实际到款时间", "text"],
   ["handoffOn", "服务对接时间", "date"],
   ["serviceStartsOn", "合同服务开始计算日期", "date"],
+  ["serviceEndsOn", "合同服务结束日期", "date"],
   ["salesperson", "销售人员", "text"],
   ["shortName", "客户简称", "text"],
   ["mainlandCompanyName", "大陆公司", "text"],
@@ -121,8 +122,8 @@ export function normalizeDealWebsite(value: string): string | null {
   }
 }
 
-/** 选填：客户简称（运营系统用它当客户名 / 项目名，2026-11-25 新增，旧合同没有）。 */
-const DEAL_CONTRACT_OPTIONAL_FIELDS = new Set<string>(["shortName"])
+/** 选填：客户简称（运营系统用它当客户名 / 项目名，2026-11-25 新增）；合同服务结束日期（2026-12-02 续约推单新增）。 */
+const DEAL_CONTRACT_OPTIONAL_FIELDS = new Set<string>(["shortName", "serviceEndsOn"])
 
 export function dealContractSubmissionErrors(data: DealContractData, attachmentCount: number): string[] {
   const errors: string[] = []
@@ -144,6 +145,9 @@ export function dealContractSubmissionErrors(data: DealContractData, attachmentC
     if (kind === "cooperation" && !DEAL_COOPERATION_MODES.some(([key]) => key === value)) errors.push(label)
     if (kind === "currency" && !isDealCurrency(value)) errors.push(label)
   }
+  const startsOn = data.serviceStartsOn?.trim() ?? ""
+  const endsOn = data.serviceEndsOn?.trim() ?? ""
+  if (startsOn && endsOn && endsOn < startsOn && !errors.includes("合同服务结束日期")) errors.push("合同服务结束日期")
   if (Object.keys(data.services).length === 0) errors.push("服务内容")
   for (const group of DEAL_CONTRACT_SERVICES) {
     const selected = data.services[group.key]
