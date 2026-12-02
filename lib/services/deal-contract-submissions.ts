@@ -52,6 +52,7 @@ export async function loadDealContractSubmission(leadId: string, salesperson: st
     bonusTermsHtml: record?.draft.bonusTermsHtml,
     signedOn: dealDateInputValue(contract?.signedAt),
     serviceStartsOn: dealDateInputValue(contract?.startDate),
+    serviceEndsOn: dealDateInputValue(contract?.endDate),
     salesperson: salesperson ?? "",
     companyName: lead.data.name ?? "",
     contractNumber: contract?.contractNumber ?? "",

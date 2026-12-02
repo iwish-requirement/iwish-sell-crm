@@ -119,7 +119,7 @@ function CurrentDealCenter({ allocationCutoff }: { allocationCutoff: string | nu
   // 追加合同：建好子线索后重新拉成交列表，选中新的那条并打开合同资料
   const [dealsRefresh, setDealsRefresh] = useState(0)
   const [addonPendingId, setAddonPendingId] = useState<string | null>(null)
-  const [isCreatingAddon, setIsCreatingAddon] = useState(false)
+  const [creatingChild, setCreatingChild] = useState<"addon" | "renewal" | null>(null)
   const [isDetailOpen, setIsDetailOpen] = useState(false)
   const [isSubmissionOpen, setIsSubmissionOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState("")
@@ -549,21 +549,28 @@ function CurrentDealCenter({ allocationCutoff }: { allocationCutoff: string | nu
     setIsSubmissionOpen(true)
   }, [addonPendingId, deals])
 
-  async function createAddonContract(parent: DealRow) {
-    setIsCreatingAddon(true)
+  // 追加合同 / 续约：都在首签线索下建子线索，续约另带新服务期，送运营时标 renewal。
+  async function createChildContract(parent: DealRow, kind: "addon" | "renewal") {
+    const label = kind === "renewal" ? "续约" : "追加合同"
+    setCreatingChild(kind)
     try {
-      const { data, error } = await getBrowserSupabaseClient().rpc("rpc_deal_addon_create", { p_parent_id: parent.id })
+      const rpc = kind === "renewal" ? "rpc_deal_renewal_create" : "rpc_deal_addon_create"
+      const { data, error } = await getBrowserSupabaseClient().rpc(rpc, { p_parent_id: parent.id })
       if (error || !data) throw error ?? new Error("no id")
-      toast.success("已建追加合同", { description: "请填写这份合同的编号、服务板块和金额，再分配部门。" })
+      toast.success(`已建${label}`, {
+        description: kind === "renewal"
+          ? "已带上上一期的公司和服务，请填写新合同编号、金额和新服务期（开始、结束日期），再分配部门。"
+          : "请填写这份合同的编号、服务板块和金额，再分配部门。",
+      })
       setAddonPendingId(String(data))
       setDealsRefresh(value => value + 1)
     } catch (error) {
       const message = String((error as { message?: string })?.message ?? "")
-      toast.error("追加合同失败", {
-        description: message.includes("ERR_NO_PERMISSION") ? "只有负责销售或有合同管理权限的人能追加合同。" : "请稍后重试。",
+      toast.error(`${label}失败`, {
+        description: message.includes("ERR_NO_PERMISSION") ? `只有负责销售或有合同管理权限的人能建${label}。` : "请稍后重试。",
       })
     } finally {
-      setIsCreatingAddon(false)
+      setCreatingChild(null)
     }
   }
 
@@ -1015,11 +1022,14 @@ function CurrentDealCenter({ allocationCutoff }: { allocationCutoff: string | nu
 
                 <div className="flex flex-wrap gap-2 border-t pt-4">
                   <Button type="button" onClick={() => setIsSubmissionOpen(true)}>合同资料提交</Button>
-                  <Button type="button" variant="outline" disabled={isCreatingAddon || selectedDeal.awaitingSignature} onClick={() => void createAddonContract(selectedDeal)}>
-                    {isCreatingAddon ? "正在建追加合同…" : "追加合同"}
+                  <Button type="button" variant="outline" disabled={creatingChild !== null || selectedDeal.awaitingSignature} onClick={() => void createChildContract(selectedDeal, "addon")}>
+                    {creatingChild === "addon" ? "正在建追加合同…" : "追加合同"}
+                  </Button>
+                  <Button type="button" variant="outline" disabled={creatingChild !== null || selectedDeal.awaitingSignature} onClick={() => void createChildContract(selectedDeal, "renewal")}>
+                    {creatingChild === "renewal" ? "正在建续约…" : "续约"}
                   </Button>
                 </div>
-                <p className="text-xs text-muted-foreground">老客户再签合同（二次开发 / 加服务）可点「追加合同」，填写编号、服务板块和金额，确认签约后再分配部门。</p>
+                <p className="text-xs text-muted-foreground">老客户再签合同（二次开发 / 加服务）点「追加合同」；合同到期续签点「续约」，填新服务期。填写编号、服务板块和金额，确认签约后再分配部门。</p>
 
 
 
