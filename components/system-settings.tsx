@@ -122,6 +122,7 @@ interface RolePermissionFlags {
   viewAudit: boolean
   viewContracts?: boolean
   manageContracts?: boolean
+  resendFinanceCard?: boolean
 }
 
 
@@ -514,6 +515,7 @@ const PERMISSION_KEY_MAP = {
   viewAudit: ["audit.read"] as const,
   viewContracts: ["contracts.read"] as const,
   manageContracts: ["contracts.manage"] as const,
+  resendFinanceCard: ["contracts.finance_card.resend"] as const,
 } as const
 
 
@@ -661,6 +663,12 @@ const PERMISSION_MATRIX_ROWS: PermissionMatrixRowConfig[] = [
     groupId: "operation",
     label: "管理合同信息",
     description: "允许在成交详情等界面创建和编辑合同信息。",
+  },
+  {
+    key: "resendFinanceCard",
+    groupId: "operation",
+    label: "发送或补发财务确认卡片",
+    description: "允许对已提交合同手动发送未发送的卡片，或在原卡到期后补发。",
   },
 ]
 
@@ -3138,6 +3146,7 @@ function PermissionsTab() {
             viewAudit: deriveFlag(roleId, "viewAudit"),
             viewContracts: deriveFlag(roleId, "viewContracts"),
             manageContracts: deriveFlag(roleId, "manageContracts"),
+            resendFinanceCard: deriveFlag(roleId, "resendFinanceCard"),
           }
 
 
@@ -3337,6 +3346,7 @@ function PermissionsTab() {
       pushToggle("viewAudit", editingRole.permissions.viewAudit)
       pushToggle("viewContracts", (editingRole.permissions.viewContracts ?? false))
       pushToggle("manageContracts", (editingRole.permissions.manageContracts ?? false))
+      pushToggle("resendFinanceCard", editingRole.permissions.resendFinanceCard ?? false)
 
 
       const { error: rpcError } = await rpcRolePermissionsSetMatrix(editingRole.id, items)
@@ -3396,6 +3406,7 @@ function PermissionsTab() {
             viewAudit: deriveFlagFromPerms("viewAudit"),
             viewContracts: deriveFlagFromPerms("viewContracts"),
             manageContracts: deriveFlagFromPerms("manageContracts"),
+            resendFinanceCard: deriveFlagFromPerms("resendFinanceCard"),
           },
 
         }
