@@ -130,10 +130,10 @@ export async function listUsersByDepartment(departmentId: string): Promise<Feish
     }))
 }
 
-export async function sendCardToUser(openId: string, card: unknown): Promise<{ ok: boolean; messageId?: string; code?: number; msg?: string }> {
+export async function sendCardToUser(openId: string, card: unknown, dedupeId?: string): Promise<{ ok: boolean; messageId?: string; code?: number; msg?: string }> {
   const data = await feishuPost(
     "/im/v1/messages?receive_id_type=open_id",
-    { receive_id: openId, msg_type: "interactive", content: JSON.stringify(card) },
+    { receive_id: openId, msg_type: "interactive", content: JSON.stringify(card), uuid: dedupeId },
   )
   const code = Number(data?.code ?? -1)
   if (code !== 0) return { ok: false, code, msg: data?.msg }

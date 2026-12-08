@@ -23,6 +23,9 @@ export default {
     if (env.CRM_PROTECTION_JOB_TOKEN && new Date(controller.scheduledTime).getUTCMinutes() === 0) {
       jobs.push(callScheduledJob(env, "/api/jobs/crm-protection", env.CRM_PROTECTION_JOB_TOKEN))
     }
+    if (env.CRM_FEISHU_FINANCE_JOB_TOKEN) {
+      jobs.push(callScheduledJob(env, "/api/jobs/feishu-finance", env.CRM_FEISHU_FINANCE_JOB_TOKEN))
+    }
     const results = await Promise.allSettled(jobs)
     const failed = results.filter((result) => result.status === "rejected")
     if (failed.length) throw new AggregateError(failed.map((result) => result.reason), "CRM scheduled job failed")

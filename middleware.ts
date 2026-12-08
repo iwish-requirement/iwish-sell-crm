@@ -22,6 +22,7 @@ function isPublicPath(pathname: string): boolean {
     pathname === '/api/jobs/crm-protection' ||
     pathname === '/api/jobs/renewal-wecom-notify' ||
     pathname === '/api/jobs/feishu-sync' ||
+    pathname === '/api/jobs/feishu-finance' ||
     pathname === '/api/feishu/callback' ||
     pathname.startsWith('/_next/') ||
     pathname.startsWith('/public/') ||
