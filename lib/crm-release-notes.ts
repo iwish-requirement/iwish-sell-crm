@@ -13,6 +13,18 @@ export type CrmRelease = {
 // Keep the latest version first and only describe features in that release.
 export const crmReleaseNotes: CrmRelease[] = [
   {
+    version: "2026-12-08-01",
+    title: "飞书财务确认",
+    changes: [
+      {
+        title: "在飞书确认签署主体和首笔到账",
+        before: "财务确认在 CRM 合同资料中处理。",
+        after: "销售确认提交合同资料后，指定确认人收到飞书财务卡片。签署主体和首笔到账可分开确认，结果回写 CRM。",
+        example: "先按正式合同确认签署主体，收到实际回款后再填写到账日期、金额和币种。",
+      },
+    ],
+  },
+  {
     version: "2026-11-27-01",
     title: "客户保护期、公共待分配与经营看板",
     changes: [

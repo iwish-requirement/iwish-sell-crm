@@ -15,6 +15,7 @@ import {
   updateCardMessage,
 } from "@/lib/feishu/client"
 import { buildAllocationConfirmedCard, ROLE_FIELDS } from "@/lib/feishu/card"
+import { confirmFinanceCard } from "@/lib/feishu/finance"
 
 type CardActionBody = {
   type?: string
@@ -184,6 +185,16 @@ export async function POST(req: NextRequest) {
 
   try {
     if (eventType === "card.action.trigger") {
+      const cardAction = body.event?.action?.value as { action?: unknown; mode?: unknown } | undefined
+      if (cardAction?.action === "crm_finance_confirm") {
+        const result = await confirmFinanceCard(
+          body.event?.context?.open_message_id,
+          body.event?.operator?.open_id,
+          cardAction.mode,
+          body.event?.action?.form_value,
+        )
+        return NextResponse.json(result)
+      }
       await handleCardAction(body)
     } else {
       await logCallback(admin, "ignored_event", "unhandled event type", eventType, body.event?.context?.open_message_id, body.event?.operator?.open_id)
