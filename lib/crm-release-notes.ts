@@ -13,6 +13,18 @@ export type CrmRelease = {
 // Keep the latest version first and only describe features in that release.
 export const crmReleaseNotes: CrmRelease[] = [
   {
+    version: "2026-12-08-02",
+    title: "手动发送或补发财务卡片",
+    changes: [
+      {
+        title: "对已提交合同手动发起财务确认",
+        before: "财务卡片由合同确认提交触发。",
+        after: "拥有「发送或补发财务确认卡片」权限的角色，可以在合同资料中手动发送或在原卡到期后补发。",
+        example: "原卡发出满 14 天后，在原合同点击「补发财务卡片」，已确认的财务信息继续保存在合同中。",
+      },
+    ],
+  },
+  {
     version: "2026-12-08-01",
     title: "飞书财务确认",
     changes: [

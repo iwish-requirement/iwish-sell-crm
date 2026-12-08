@@ -20,6 +20,7 @@ import {
 } from "@/lib/services/deal-contract-fields"
 import { formatDealDate } from "@/lib/services/deal-date"
 import { CrmFinanceReceipt } from "@/components/crm-finance-receipt"
+import { DealFinanceCardAction } from "@/components/deal-finance-card-action"
 import { crmDate } from "@/lib/services/crm-visits"
 import { DepartmentHandoffResults } from "@/components/department-handoff-results"
 import {
@@ -307,6 +308,7 @@ export function DealContractSubmissionDialog({ leadId, companyName, salesperson,
               <DealContractReturnedFields title="财务确认"
                 status={DEAL_FINANCE_FIELDS.some(([key]) => returned[key]) ? undefined : "财务确认后回传"}
                 fields={DEAL_FINANCE_FIELDS.map(([key, label]) => [label, key === "receivedOn" ? formatDealDate(returned[key]) : returned[key]])} />
+              {open && submittedAt && <DealFinanceCardAction key={leadId} leadId={leadId} submittedAt={submittedAt} />}
               {submittedAt && <CrmFinanceReceipt
                 leadId={leadId} currency={returned.currency ?? data?.currency}
                 receivedOn={returned.receivedOn} receivedAmount={returned.receivedAmount}
