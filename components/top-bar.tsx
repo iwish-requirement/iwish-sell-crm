@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { usePathname, useRouter } from "next/navigation"
-import { LogOut, Search, Bell, ChevronRight, Download } from "lucide-react"
+import { LogOut, Search, ChevronRight, Download } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
@@ -13,12 +13,16 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { getBrowserSupabaseClient } from "@/lib/supabase/client"
 import { fetchCurrentUserPublicProfile } from "@/lib/auth/profile"
 import { CrmUpdates } from "@/components/crm-updates"
+import { NotificationBell } from "@/components/notification-bell"
 
 
 const viewLabels: Record<string, string> = {
   dashboard: "仪表盘",
   leads: "我的线索",
   pool: "公海池",
+  deals: "成交中心",
+  renewals: "续费中心",
+  allocations: "分配中心",
   analytics: "数据分析",
   settings: "系统设置",
   audit: "审计中心",
@@ -29,6 +33,18 @@ const viewLabels: Record<string, string> = {
 function getViewFromPathname(pathname: string): keyof typeof viewLabels {
   if (pathname.startsWith("/leads")) {
     return "leads"
+  }
+
+  if (pathname.startsWith("/deals")) {
+    return "deals"
+  }
+
+  if (pathname.startsWith("/renewals")) {
+    return "renewals"
+  }
+
+  if (pathname.startsWith("/allocations")) {
+    return "allocations"
   }
 
   if (pathname.startsWith("/settings")) {
@@ -245,13 +261,7 @@ export function TopBar() {
           <Button variant="ghost" size="icon" className="md:hidden">
             <Search className="w-5 h-5" />
           </Button>
-          {/* 顶部通知入口暂时隐藏，后续如接入个人通知再启用 */}
-          {/* <Button variant="ghost" size="icon" className="relative">
-            <Bell className="w-5 h-5" />
-            <span className="absolute -top-1 -right-1 w-4 h-4 bg-destructive text-destructive-foreground text-xs rounded-full flex items-center justify-center">
-              3
-            </span>
-          </Button> */}
+          <NotificationBell />
           {/* 移动端图标版任务中心入口 */}
           <Button
             variant="ghost"

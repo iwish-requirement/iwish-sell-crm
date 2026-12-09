@@ -15,7 +15,8 @@ import { Textarea } from "@/components/ui/textarea"
 import {
   CONTRACT_FILE_SIZE_LIMIT, DEAL_CONTRACT_FIELDS, DEAL_CONTRACT_IDENTITY_FIELDS, DEAL_CONTRACT_SERVICES, DEAL_COOPERATION_MODES, DEAL_CURRENCIES,
   DEAL_ALLOCATION_FIELDS, DEAL_FINANCE_FIELDS, MAX_BONUS_TERMS_HTML_LENGTH,
-  NOT_PAID, NO_CONTRACT_ATTACHMENTS, NO_WEBSITE, dealContractSubmissionErrors, isDealContractFieldVisible, isDealCurrency, normalizeDealWebsite,
+  NOT_PAID, NO_CONTRACT_ATTACHMENTS, NO_WEBSITE, calculateServiceEndDate, dealContractSubmissionErrors,
+  isDealContractFieldVisible, isDealContractOptionalField, isDealCurrency, normalizeDealWebsite,
   type DealContractData, type DealContractField,
 } from "@/lib/services/deal-contract-fields"
 import { formatDealDate } from "@/lib/services/deal-date"
@@ -193,18 +194,47 @@ export function DealContractSubmissionDialog({ leadId, companyName, salesperson,
         <span className="shrink-0 text-sm text-muted-foreground">%</span>
       </div>
     } else {
-      control = <div className="flex items-center gap-2">
-        <Input id={id} type={kind === "amount" ? "text" : kind} inputMode={kind === "amount" ? "decimal" : undefined}
-          max={key === "signedOn" && awaitingSignature ? crmDate() : undefined}
-          value={value} aria-required={key !== "shortName"}
-          placeholder={key === "shortName" ? "选填，例如品牌名" : key === "actualPayment" ? "填写到账时间，尚未到账请写明「未到账」" : undefined}
-          onChange={(event) => update(key, event.target.value)} />
-        {key === "actualPayment" &&
-          <Button type="button" variant="outline" size="sm" onClick={() => update(key, NOT_PAID)}>未到账</Button>}
+      const optional = isDealContractOptionalField(key)
+      control = <div className="space-y-1.5">
+        <div className="flex items-center gap-2">
+          <Input id={id} type={kind === "amount" ? "text" : kind} inputMode={kind === "amount" ? "decimal" : undefined}
+            min={key === "serviceEndsOn" && visibleData?.serviceStartsOn ? visibleData.serviceStartsOn : undefined}
+            max={key === "signedOn" && awaitingSignature ? crmDate() : undefined}
+            value={value} aria-required={!optional}
+            placeholder={key === "shortName" ? "选填，例如品牌名" : key === "actualPayment" ? "填写到账时间，尚未到账请写明「未到账」" : undefined}
+            onChange={(event) => update(key, event.target.value)} />
+          {key === "actualPayment" &&
+            <Button type="button" variant="outline" size="sm" onClick={() => update(key, NOT_PAID)}>未到账</Button>}
+        </div>
+        {key === "serviceEndsOn" && visibleData?.serviceStartsOn && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] text-muted-foreground">按开始日推算：</span>
+            {([
+              [3, "季度(+3月)"],
+              [6, "半年(+6月)"],
+              [12, "年度(+12月)"],
+            ] as const).map(([months, btnLabel]) => (
+              <Button
+                key={months}
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-6 px-2 text-[11px]"
+                onClick={() => {
+                  const computed = calculateServiceEndDate(visibleData.serviceStartsOn, months)
+                  if (computed) update("serviceEndsOn", computed)
+                }}
+              >
+                {btnLabel}
+              </Button>
+            ))}
+          </div>
+        )}
       </div>
     }
+    const optional = isDealContractOptionalField(key)
     return <div key={key} className={kind === "multiline" ? "space-y-2 sm:col-span-2" : "space-y-2"}>
-      <Label htmlFor={id}>{label}{key !== "shortName" && <span className="text-destructive">*</span>}</Label>
+      <Label htmlFor={id}>{label}{!optional && <span className="text-destructive">*</span>}</Label>
       {control}
     </div>
   }
