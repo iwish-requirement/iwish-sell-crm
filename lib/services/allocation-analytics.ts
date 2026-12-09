@@ -13,10 +13,49 @@ export type AllocationSortDirection = "asc" | "desc"
 export type AllocationFilterState = {
   search: string
   month: string // "all" | "__missing__" | "YYYY-MM"
+  quarter?: string // "all" | "__missing__" | "YYYY-Q1".."YYYY-Q4"
   departmentId: string // "all" | "__unassigned__" | department uuid
+  salesperson?: string // "all" | "__unassigned__" | salesperson name
   status: "all" | AllocationStatusKey
   sortField: AllocationSortField
   sortDirection: AllocationSortDirection
+}
+
+export type AllocationMatrixGranularity = "quarter" | "month"
+
+export type AllocationSalesMatrixRow = {
+  salespersonKey: string
+  salespersonLabel: string
+  isTotalRow: boolean
+  totalContracts: number
+  assignedCount: number
+  pendingCount: number
+  confirmedCount: number
+  deliveryIssueCount: number
+  assignedRate: number | null
+  confirmedRate: number | null
+  baseFeeCnyEquivalent: number | null
+  baseFeeRawCny: number
+  baseFeeRawUsd: number
+  receivedCnyEquivalent: number | null
+  receivedRawCny: number
+  receivedRawUsd: number
+  receivedRate: number | null
+  departmentNames: string[]
+}
+
+export type AllocationSalesMatrixPeriod = {
+  periodKey: string
+  periodLabel: string
+  salesRows: AllocationSalesMatrixRow[]
+  totalRow: AllocationSalesMatrixRow
+}
+
+export type AllocationSalesMatrix = {
+  granularity: AllocationMatrixGranularity
+  usdToCnyRate: number
+  periods: AllocationSalesMatrixPeriod[]
+  grandTotal: AllocationSalesMatrixRow
 }
 
 export type CurrencyAmountSummary = {
@@ -103,6 +142,51 @@ export function normalizeAllocationDate(value: string | null | undefined): strin
 export function extractContractMonth(signedOn: string | null | undefined): string | null {
   const normalized = normalizeAllocationDate(signedOn)
   return normalized ? normalized.slice(0, 7) : null
+}
+
+export function extractContractQuarter(signedOn: string | null | undefined): string | null {
+  const month = extractContractMonth(signedOn)
+  if (!month) return null
+  const year = month.slice(0, 4)
+  const m = Number(month.slice(5, 7))
+  if (!Number.isFinite(m) || m < 1 || m > 12) return null
+  const quarter = Math.floor((m - 1) / 3) + 1
+  return `${year}-Q${quarter}`
+}
+
+export function formatContractPeriodLabel(periodKey: string, granularity: AllocationMatrixGranularity): string {
+  if (periodKey === "__missing__") return "未填合同时间"
+  if (granularity === "quarter") {
+    const match = periodKey.match(/^(\d{4})-Q([1-4])$/)
+    if (match) return `${match[1]} Q${match[2]}季度`
+    return periodKey
+  }
+  const match = periodKey.match(/^(\d{4})-(\d{2})$/)
+  if (match) return `${match[1]}.${Number(match[2])}月`
+  return periodKey
+}
+
+export function collectAllocationYears(rows: AllocationRow[]): string[] {
+  const years = new Set<string>()
+  for (const row of rows) {
+    const month = extractContractMonth(row.signed_on)
+    if (month) years.add(month.slice(0, 4))
+  }
+  return Array.from(years).sort((a, b) => b.localeCompare(a))
+}
+
+export function collectAllocationSalespersons(rows: AllocationRow[]): { names: string[]; hasUnassigned: boolean } {
+  const set = new Set<string>()
+  let hasUnassigned = false
+  for (const row of rows) {
+    const name = row.salesperson?.trim()
+    if (name) set.add(name)
+    else hasUnassigned = true
+  }
+  return {
+    names: Array.from(set).sort((a, b) => a.localeCompare(b, "zh-CN")),
+    hasUnassigned,
+  }
 }
 
 export function normalizeCurrency(value: string | null | undefined): string {
@@ -197,11 +281,29 @@ export function filterAndSortAllocationRows(
       }
     }
 
+    if (filter.quarter && filter.quarter !== "all") {
+      const quarter = extractContractQuarter(row.signed_on)
+      if (filter.quarter === "__missing__") {
+        if (quarter !== null) return false
+      } else if (quarter !== filter.quarter) {
+        return false
+      }
+    }
+
     if (filter.departmentId !== "all") {
       const assigned = isRowAssigned(row)
       if (filter.departmentId === "__unassigned__") {
         if (assigned && row.handoffs.length > 0) return false
       } else if (!row.handoffs.some(h => h.departmentId === filter.departmentId)) {
+        return false
+      }
+    }
+
+    if (filter.salesperson && filter.salesperson !== "all") {
+      const salesName = row.salesperson?.trim() || ""
+      if (filter.salesperson === "__unassigned__") {
+        if (salesName !== "") return false
+      } else if (salesName !== filter.salesperson) {
         return false
       }
     }
@@ -405,4 +507,197 @@ export function formatMoneyDisplay(amount: number | null, currency: string | nul
     }).format(amount)
   }
   return new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 }).format(amount)
+}
+
+export function formatPercentDisplay(ratio: number | null): string {
+  if (ratio === null || !Number.isFinite(ratio)) return "—"
+  return `${(ratio * 100).toFixed(2)}%`
+}
+
+type MatrixAccumulator = {
+  salespersonKey: string
+  salespersonLabel: string
+  isTotalRow: boolean
+  totalContracts: number
+  assignedCount: number
+  pendingCount: number
+  confirmedCount: number
+  deliveryIssueCount: number
+  hasBaseFee: boolean
+  baseFeeCnyEquivalent: number
+  baseFeeRawCny: number
+  baseFeeRawUsd: number
+  hasReceived: boolean
+  receivedCnyEquivalent: number
+  receivedRawCny: number
+  receivedRawUsd: number
+  departmentSet: Set<string>
+}
+
+function createMatrixAccumulator(salespersonKey: string, salespersonLabel: string, isTotalRow: boolean): MatrixAccumulator {
+  return {
+    salespersonKey,
+    salespersonLabel,
+    isTotalRow,
+    totalContracts: 0,
+    assignedCount: 0,
+    pendingCount: 0,
+    confirmedCount: 0,
+    deliveryIssueCount: 0,
+    hasBaseFee: false,
+    baseFeeCnyEquivalent: 0,
+    baseFeeRawCny: 0,
+    baseFeeRawUsd: 0,
+    hasReceived: false,
+    receivedCnyEquivalent: 0,
+    receivedRawCny: 0,
+    receivedRawUsd: 0,
+    departmentSet: new Set<string>(),
+  }
+}
+
+function addRowToAccumulator(acc: MatrixAccumulator, row: AllocationRow, usdToCnyRate: number) {
+  acc.totalContracts += 1
+  const status = getAllocationStatusKey(row)
+  if (isRowAssigned(row)) acc.assignedCount += 1
+  else acc.pendingCount += 1
+  if (status === "staffing_confirmed") acc.confirmedCount += 1
+  if (status === "delivery_issue") acc.deliveryIssueCount += 1
+
+  const baseFee = parseAllocationAmount(row.base_fee)
+  const baseCurrency = normalizeCurrency(row.currency)
+  if (baseFee !== null) {
+    acc.hasBaseFee = true
+    if (baseCurrency === "USD") {
+      acc.baseFeeRawUsd += baseFee
+      acc.baseFeeCnyEquivalent += baseFee * usdToCnyRate
+    } else {
+      acc.baseFeeRawCny += baseFee
+      acc.baseFeeCnyEquivalent += baseFee
+    }
+  }
+
+  const received = parseAllocationAmount(row.received_amount)
+  const receivedCurrency = normalizeCurrency(row.received_currency || row.currency)
+  if (received !== null) {
+    acc.hasReceived = true
+    if (receivedCurrency === "USD") {
+      acc.receivedRawUsd += received
+      acc.receivedCnyEquivalent += received * usdToCnyRate
+    } else {
+      acc.receivedRawCny += received
+      acc.receivedCnyEquivalent += received
+    }
+  }
+
+  for (const handoff of row.handoffs) {
+    if (handoff.departmentName) acc.departmentSet.add(handoff.departmentName)
+  }
+}
+
+function finalizeMatrixAccumulator(acc: MatrixAccumulator): AllocationSalesMatrixRow {
+  const baseTotal = acc.hasBaseFee ? acc.baseFeeCnyEquivalent : null
+  const receivedTotal = acc.hasReceived ? acc.receivedCnyEquivalent : null
+  return {
+    salespersonKey: acc.salespersonKey,
+    salespersonLabel: acc.salespersonLabel,
+    isTotalRow: acc.isTotalRow,
+    totalContracts: acc.totalContracts,
+    assignedCount: acc.assignedCount,
+    pendingCount: acc.pendingCount,
+    confirmedCount: acc.confirmedCount,
+    deliveryIssueCount: acc.deliveryIssueCount,
+    assignedRate: acc.totalContracts > 0 ? acc.assignedCount / acc.totalContracts : null,
+    confirmedRate: acc.totalContracts > 0 ? acc.confirmedCount / acc.totalContracts : null,
+    baseFeeCnyEquivalent: baseTotal,
+    baseFeeRawCny: acc.baseFeeRawCny,
+    baseFeeRawUsd: acc.baseFeeRawUsd,
+    receivedCnyEquivalent: receivedTotal,
+    receivedRawCny: acc.receivedRawCny,
+    receivedRawUsd: acc.receivedRawUsd,
+    receivedRate: baseTotal !== null && baseTotal > 0 && receivedTotal !== null ? receivedTotal / baseTotal : null,
+    departmentNames: Array.from(acc.departmentSet).sort((a, b) => a.localeCompare(b, "zh-CN")),
+  }
+}
+
+export function buildAllocationSalesMatrix(
+  rows: AllocationRow[],
+  options: {
+    granularity: AllocationMatrixGranularity
+    year?: string // "all" | "2026"
+    usdToCnyRate?: number
+  },
+): AllocationSalesMatrix {
+  const rate = options.usdToCnyRate && Number.isFinite(options.usdToCnyRate) && options.usdToCnyRate > 0
+    ? options.usdToCnyRate
+    : 7
+  const targetYear = options.year && options.year !== "all" ? options.year : null
+
+  const periodBuckets = new Map<string, { total: MatrixAccumulator; bySales: Map<string, MatrixAccumulator> }>()
+  const grandTotalAcc = createMatrixAccumulator("__all__", "全周期整体", true)
+
+  for (const row of rows) {
+    const rawPeriod = options.granularity === "quarter"
+      ? extractContractQuarter(row.signed_on)
+      : extractContractMonth(row.signed_on)
+
+    if (targetYear && (!rawPeriod || !rawPeriod.startsWith(targetYear))) {
+      continue
+    }
+
+    const periodKey = rawPeriod ?? "__missing__"
+    let bucket = periodBuckets.get(periodKey)
+    if (!bucket) {
+      bucket = {
+        total: createMatrixAccumulator("__total__", "公司整体", true),
+        bySales: new Map<string, MatrixAccumulator>(),
+      }
+      periodBuckets.set(periodKey, bucket)
+    }
+
+    const rawSales = row.salesperson?.trim() || ""
+    const salesKey = rawSales || "__unassigned__"
+    const salesLabel = rawSales || "未指定销售"
+    let salesAcc = bucket.bySales.get(salesKey)
+    if (!salesAcc) {
+      salesAcc = createMatrixAccumulator(salesKey, salesLabel, false)
+      bucket.bySales.set(salesKey, salesAcc)
+    }
+
+    addRowToAccumulator(salesAcc, row, rate)
+    addRowToAccumulator(bucket.total, row, rate)
+    addRowToAccumulator(grandTotalAcc, row, rate)
+  }
+
+  const sortedPeriodKeys = Array.from(periodBuckets.keys()).sort((a, b) => {
+    if (a === "__missing__") return 1
+    if (b === "__missing__") return -1
+    return b.localeCompare(a)
+  })
+
+  const periods: AllocationSalesMatrixPeriod[] = sortedPeriodKeys.map(periodKey => {
+    const bucket = periodBuckets.get(periodKey)!
+    const salesRows = Array.from(bucket.bySales.values())
+      .map(finalizeMatrixAccumulator)
+      .sort((a, b) => {
+        if (b.totalContracts !== a.totalContracts) return b.totalContracts - a.totalContracts
+        const amtDiff = (b.baseFeeCnyEquivalent ?? -1) - (a.baseFeeCnyEquivalent ?? -1)
+        if (amtDiff !== 0) return amtDiff
+        return a.salespersonLabel.localeCompare(b.salespersonLabel, "zh-CN")
+      })
+
+    return {
+      periodKey,
+      periodLabel: formatContractPeriodLabel(periodKey, options.granularity),
+      salesRows,
+      totalRow: finalizeMatrixAccumulator(bucket.total),
+    }
+  })
+
+  return {
+    granularity: options.granularity,
+    usdToCnyRate: rate,
+    periods,
+    grandTotal: finalizeMatrixAccumulator(grandTotalAcc),
+  }
 }

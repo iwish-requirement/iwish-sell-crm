@@ -32,7 +32,6 @@ import { getBrowserSupabaseClient } from "@/lib/supabase/client"
 import { formatMoneyDisplay } from "@/lib/services/allocation-analytics"
 import {
   AD_SETTLEMENT_METHOD_OPTIONS,
-  RENEWAL_REMINDER_MILESTONES,
   RENEWAL_STATUS_META,
   buildRenewalDashboardSummary,
   filterRenewalRows,
@@ -231,9 +230,6 @@ export function RenewalCenter() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-foreground">续费中心</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            基于成交合同服务期与运营承接部门跟踪续费；到期前 {RENEWAL_REMINDER_MILESTONES.join(" / ")} 天通过系统与飞书提醒负责销售本人，续约单到账后自动闭环。
-          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button
@@ -480,7 +476,7 @@ export function RenewalCenter() {
                 <TableHeader>
                   <TableRow>
                     <TableHead className="whitespace-nowrap text-xs">月份</TableHead>
-                    <TableHead className="min-w-[200px] text-xs">客户名称 / 网址</TableHead>
+                    <TableHead className="w-[260px] max-w-[260px] whitespace-normal text-xs">客户名称 / 网址</TableHead>
                     <TableHead className="whitespace-nowrap text-xs">运营承接部门</TableHead>
                     <TableHead className="whitespace-nowrap text-xs">预计续费时间 / 倒计时</TableHead>
                     <TableHead className="whitespace-nowrap text-xs">签单人/跟进人</TableHead>
@@ -518,21 +514,21 @@ export function RenewalCenter() {
                         <TableCell className="whitespace-nowrap font-medium">
                           {row.month || <span className="text-xs text-muted-foreground">待补日期</span>}
                         </TableCell>
-                        <TableCell className="min-w-[200px]">
+                        <TableCell className="w-[260px] max-w-[260px] whitespace-normal break-words align-top">
                           <div className="space-y-0.5">
-                            <p className="font-semibold text-foreground">{row.companyName}</p>
+                            <p className="font-semibold leading-snug text-foreground break-words">{row.companyName}</p>
                             {row.contractNumber && (
-                              <p className="text-xs text-muted-foreground">合同号：{row.contractNumber}</p>
+                              <p className="text-xs text-muted-foreground break-all">合同号：{row.contractNumber}</p>
                             )}
                             {row.website && row.website !== "暂无网站" && (
                               <a
                                 href={row.website.startsWith("http") ? row.website : `https://${row.website}`}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
+                                className="inline-flex max-w-full items-center gap-1 text-xs text-primary hover:underline break-all"
                               >
-                                {row.website.replace(/^https?:\/\//i, "")}
-                                <ExternalLink className="h-3 w-3" />
+                                <span className="truncate">{row.website.replace(/^https?:\/\//i, "")}</span>
+                                <ExternalLink className="h-3 w-3 shrink-0" />
                               </a>
                             )}
                           </div>

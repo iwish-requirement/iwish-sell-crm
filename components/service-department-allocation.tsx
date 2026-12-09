@@ -28,6 +28,7 @@ import {
   buildAllocationDashboardStats,
   collectAllocationDepartmentOptions,
   collectAllocationMonths,
+  collectAllocationSalespersons,
   filterAndSortAllocationRows,
   formatMoneyDisplay,
   getRowDepartmentNames,
@@ -54,7 +55,9 @@ export function ServiceDepartmentAllocation({ pending = false, cutoff }: { pendi
   const [attempt, setAttempt] = useState(0)
   const [search, setSearch] = useState("")
   const [selectedMonth, setSelectedMonth] = useState<string>("all")
+  const [selectedQuarter, setSelectedQuarter] = useState<string>("all")
   const [selectedDepartmentId, setSelectedDepartmentId] = useState<string>("all")
+  const [selectedSalesperson, setSelectedSalesperson] = useState<string>("all")
   const [selectedStatus, setSelectedStatus] = useState<"all" | AllocationStatusKey>("all")
   const [sortField, setSortField] = useState<AllocationSortField>("signed_on")
   const [sortDirection, setSortDirection] = useState<AllocationSortDirection>("desc")
@@ -77,6 +80,21 @@ export function ServiceDepartmentAllocation({ pending = false, cutoff }: { pendi
     () => collectAllocationDepartmentOptions(allRows, workspace?.departments ?? []),
     [allRows, workspace?.departments],
   )
+  const salespersonOptions = useMemo(() => collectAllocationSalespersons(allRows), [allRows])
+
+  const matrixSourceRows = useMemo(() => {
+    if (!workspace || pending) return []
+    return filterAndSortAllocationRows(workspace.rows, {
+      search,
+      month: "all",
+      quarter: "all",
+      departmentId: selectedDepartmentId,
+      salesperson: "all",
+      status: selectedStatus,
+      sortField,
+      sortDirection,
+    })
+  }, [workspace, pending, search, selectedDepartmentId, selectedStatus, sortField, sortDirection])
 
   const rows = useMemo(() => {
     if (!workspace) return null
@@ -87,12 +105,14 @@ export function ServiceDepartmentAllocation({ pending = false, cutoff }: { pendi
     return filterAndSortAllocationRows(workspace.rows, {
       search,
       month: selectedMonth,
+      quarter: selectedQuarter,
       departmentId: selectedDepartmentId,
+      salesperson: selectedSalesperson,
       status: selectedStatus,
       sortField,
       sortDirection,
     })
-  }, [workspace, pending, search, selectedMonth, selectedDepartmentId, selectedStatus, sortField, sortDirection])
+  }, [workspace, pending, search, selectedMonth, selectedQuarter, selectedDepartmentId, selectedSalesperson, selectedStatus, sortField, sortDirection])
 
   const dashboardStats = useMemo(() => {
     if (pending || !rows) return null
@@ -100,7 +120,12 @@ export function ServiceDepartmentAllocation({ pending = false, cutoff }: { pendi
   }, [pending, rows])
 
   const hasActiveFilters = !pending && (
-    search.trim() !== "" || selectedMonth !== "all" || selectedDepartmentId !== "all" || selectedStatus !== "all"
+    search.trim() !== "" ||
+    selectedMonth !== "all" ||
+    selectedQuarter !== "all" ||
+    selectedDepartmentId !== "all" ||
+    selectedSalesperson !== "all" ||
+    selectedStatus !== "all"
   )
 
   function toggleSort(field: AllocationSortField) {
@@ -115,7 +140,9 @@ export function ServiceDepartmentAllocation({ pending = false, cutoff }: { pendi
   function resetFilters() {
     setSearch("")
     setSelectedMonth("all")
+    setSelectedQuarter("all")
     setSelectedDepartmentId("all")
+    setSelectedSalesperson("all")
     setSelectedStatus("all")
     setSortField("signed_on")
     setSortDirection("desc")
@@ -148,16 +175,27 @@ export function ServiceDepartmentAllocation({ pending = false, cutoff }: { pendi
     {!pending && dashboardStats && (
       <AllocationDashboard
         stats={dashboardStats}
+        matrixSourceRows={matrixSourceRows}
         selectedDepartmentId={selectedDepartmentId}
         onSelectDepartment={setSelectedDepartmentId}
         selectedMonth={selectedMonth}
         onSelectMonth={setSelectedMonth}
+        selectedQuarter={selectedQuarter}
+        onSelectQuarter={setSelectedQuarter}
+        selectedSalesperson={selectedSalesperson}
+        onSelectSalesperson={setSelectedSalesperson}
       />
     )}
 
     {!pending && workspace && (
       <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-card p-3">
-        <Select value={selectedMonth} onValueChange={setSelectedMonth}>
+        <Select
+          value={selectedMonth}
+          onValueChange={value => {
+            setSelectedQuarter("all")
+            setSelectedMonth(value)
+          }}
+        >
           <SelectTrigger className="h-9 w-[160px] text-sm" aria-label="按合同月份筛选">
             <SelectValue placeholder="合同月份" />
           </SelectTrigger>
@@ -168,6 +206,21 @@ export function ServiceDepartmentAllocation({ pending = false, cutoff }: { pendi
             ))}
             {monthOptions.hasMissing && (
               <SelectItem value="__missing__">未填合同时间</SelectItem>
+            )}
+          </SelectContent>
+        </Select>
+
+        <Select value={selectedSalesperson} onValueChange={setSelectedSalesperson}>
+          <SelectTrigger className="h-9 w-[145px] text-sm" aria-label="按销售人员筛选">
+            <SelectValue placeholder="销售人员" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">全部销售</SelectItem>
+            {salespersonOptions.names.map(name => (
+              <SelectItem key={name} value={name}>{name}</SelectItem>
+            ))}
+            {salespersonOptions.hasUnassigned && (
+              <SelectItem value="__unassigned__">未指定销售</SelectItem>
             )}
           </SelectContent>
         </Select>
@@ -276,7 +329,7 @@ export function ServiceDepartmentAllocation({ pending = false, cutoff }: { pendi
                   const baseAmount = parseAllocationAmount(row.base_fee)
                   const receivedAmount = parseAllocationAmount(row.received_amount)
                   return <TableRow key={row.source + row.id}>
-                    <TableCell>
+                    <TableCell className="max-w-[260px] whitespace-normal break-words">
                       {row.mainlandCompanyName && row.hongKongCompanyName ? <div className="space-y-1">
                         <p className="whitespace-normal break-words font-medium"><span className="mr-2 text-xs text-muted-foreground">大陆公司</span>{row.mainlandCompanyName}</p>
                         <p className="whitespace-normal break-words font-medium"><span className="mr-2 text-xs text-muted-foreground">香港公司</span>{row.hongKongCompanyName}</p>
