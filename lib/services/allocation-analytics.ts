@@ -58,6 +58,33 @@ export type AllocationSalesMatrix = {
   grandTotal: AllocationSalesMatrixRow
 }
 
+export type AllocationDeptPeriodBucket = {
+  periodKey: string
+  periodLabel: string
+  google: number
+  facebook: number
+  other: number
+  total: number
+}
+
+export type AllocationDeptPeriodRow = {
+  departmentId: string
+  departmentName: string
+  annualUniqueCustomers: number
+  buckets: AllocationDeptPeriodBucket[]
+}
+
+export type AllocationDeptPeriodMatrix = {
+  year: string
+  granularity: AllocationMatrixGranularity
+  periods: { periodKey: string; periodLabel: string }[]
+  rows: AllocationDeptPeriodRow[]
+  totals: {
+    annualUniqueCustomers: number
+    buckets: AllocationDeptPeriodBucket[]
+  }
+}
+
 export type CurrencyAmountSummary = {
   currency: string
   baseFeeTotal: number
@@ -699,5 +726,168 @@ export function buildAllocationSalesMatrix(
     usdToCnyRate: rate,
     periods,
     grandTotal: finalizeMatrixAccumulator(grandTotalAcc),
+  }
+}
+
+const QUARTER_PERIOD_SPECS = [
+  { suffix: "Q1", label: "1-3月" },
+  { suffix: "Q2", label: "4-6月份" },
+  { suffix: "Q3", label: "7-9月份" },
+  { suffix: "Q4", label: "10-12月份" },
+] as const
+
+const CHINESE_NUMERAL_ORDER: Record<string, number> = {
+  一: 1,
+  二: 2,
+  三: 3,
+  四: 4,
+  五: 5,
+  六: 6,
+  七: 7,
+  八: 8,
+  九: 9,
+  十: 10,
+}
+
+function departmentDisplaySortKey(name: string): [number, number, string] {
+  const numMatch = name.match(/(效果营销|运营)([一二三四五六七八九十])部/)
+  if (numMatch) {
+    return [0, CHINESE_NUMERAL_ORDER[numMatch[2]] ?? 99, name]
+  }
+  return [1, 99, name]
+}
+
+/**
+ * 按「部门 × 年度总客户 × 季度(1-3/4-6/7-9/10-12月)或月份 × Google/Facebook/合计」构建新客户分配情况矩阵。
+ * - annualUniqueCustomers：该部门该年度承接的去重合同数（同单同时含 Google 与 Facebook 计 1）
+ * - 每周期内 google / facebook 统计含 performance/google 与 performance/meta 的单数；
+ *   若该部门该单不含 Google/Facebook 但含其他服务（如 SEO/建站/品牌），计入 other=1；
+ *   total = google + facebook + other（效果部仅 GG/FB 时严格等于 Google + Facebook）。
+ */
+export function buildAllocationDepartmentPeriodMatrix(
+  rows: AllocationRow[],
+  options: {
+    year: string
+    granularity: AllocationMatrixGranularity
+  },
+): AllocationDeptPeriodMatrix {
+  const periods =
+    options.granularity === "quarter"
+      ? QUARTER_PERIOD_SPECS.map(q => ({
+          periodKey: `${options.year}-${q.suffix}`,
+          periodLabel: q.label,
+        }))
+      : Array.from({ length: 12 }, (_, idx) => {
+          const m = idx + 1
+          return {
+            periodKey: `${options.year}-${String(m).padStart(2, "0")}`,
+            periodLabel: `${m}月`,
+          }
+        })
+
+  const periodIndexByKey = new Map(periods.map((p, idx) => [p.periodKey, idx]))
+
+  type DeptAcc = {
+    departmentId: string
+    departmentName: string
+    annualRowIds: Set<string>
+    buckets: AllocationDeptPeriodBucket[]
+  }
+
+  const deptMap = new Map<string, DeptAcc>()
+
+  for (const row of rows) {
+    const periodKey =
+      options.granularity === "quarter"
+        ? extractContractQuarter(row.signed_on)
+        : extractContractMonth(row.signed_on)
+    if (!periodKey) continue
+    const bucketIdx = periodIndexByKey.get(periodKey)
+    if (bucketIdx === undefined) continue
+
+    const rowKey = `${row.source}:${row.id}`
+    const seenDeptInRow = new Set<string>()
+
+    for (const handoff of row.handoffs) {
+      if (!handoff.departmentId || seenDeptInRow.has(handoff.departmentId)) continue
+      seenDeptInRow.add(handoff.departmentId)
+
+      let acc = deptMap.get(handoff.departmentId)
+      if (!acc) {
+        acc = {
+          departmentId: handoff.departmentId,
+          departmentName: handoff.departmentName,
+          annualRowIds: new Set<string>(),
+          buckets: periods.map(p => ({
+            periodKey: p.periodKey,
+            periodLabel: p.periodLabel,
+            google: 0,
+            facebook: 0,
+            other: 0,
+            total: 0,
+          })),
+        }
+        deptMap.set(handoff.departmentId, acc)
+      }
+
+      acc.annualRowIds.add(rowKey)
+      const services = Array.isArray(handoff.services) ? handoff.services : []
+      const hasGoogle = services.includes("performance/google")
+      const hasFacebook = services.includes("performance/meta")
+      const hasOther = services.some(s => s !== "performance/google" && s !== "performance/meta")
+
+      const bucket = acc.buckets[bucketIdx]
+      if (hasGoogle) bucket.google += 1
+      if (hasFacebook) bucket.facebook += 1
+      if (!hasGoogle && !hasFacebook && (hasOther || services.length === 0)) {
+        bucket.other += 1
+      }
+      bucket.total = bucket.google + bucket.facebook + bucket.other
+    }
+  }
+
+  const deptRows: AllocationDeptPeriodRow[] = Array.from(deptMap.values())
+    .map(acc => ({
+      departmentId: acc.departmentId,
+      departmentName: acc.departmentName,
+      annualUniqueCustomers: acc.annualRowIds.size,
+      buckets: acc.buckets,
+    }))
+    .sort((a, b) => {
+      const ka = departmentDisplaySortKey(a.departmentName)
+      const kb = departmentDisplaySortKey(b.departmentName)
+      if (ka[0] !== kb[0]) return ka[0] - kb[0]
+      if (ka[1] !== kb[1]) return ka[1] - kb[1]
+      return ka[2].localeCompare(kb[2], "zh-CN")
+    })
+
+  const totalBuckets: AllocationDeptPeriodBucket[] = periods.map((p, idx) => {
+    let google = 0
+    let facebook = 0
+    let other = 0
+    for (const r of deptRows) {
+      google += r.buckets[idx].google
+      facebook += r.buckets[idx].facebook
+      other += r.buckets[idx].other
+    }
+    return {
+      periodKey: p.periodKey,
+      periodLabel: p.periodLabel,
+      google,
+      facebook,
+      other,
+      total: google + facebook + other,
+    }
+  })
+
+  return {
+    year: options.year,
+    granularity: options.granularity,
+    periods,
+    rows: deptRows,
+    totals: {
+      annualUniqueCustomers: deptRows.reduce((sum, r) => sum + r.annualUniqueCustomers, 0),
+      buckets: totalBuckets,
+    },
   }
 }

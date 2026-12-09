@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import {
   buildAllocationDashboardStats,
+  buildAllocationDepartmentPeriodMatrix,
   buildAllocationSalesMatrix,
   collectAllocationMonths,
   extractContractMonth,
@@ -199,4 +200,57 @@ test("builds quarter/month x salesperson matrix with USD->CNY conversion and com
     sortDirection: "desc",
   })
   assert.deepEqual(filteredBySales.map(r => r.id), ["l-2"])
+})
+
+test("builds department x quarter x Google/Facebook allocation matrix matching annual unique customers", () => {
+  const rows = [
+    {
+      ...sampleRows[0],
+      id: "d-1",
+      signed_on: "2026-02-10",
+      handoffs: [
+        {
+          id: "hh-1",
+          departmentId: "dept-1",
+          departmentName: "效果营销一部",
+          services: ["performance/google", "performance/meta"],
+          delivery: "received",
+          workOrderId: "wo-1",
+          staffing: null,
+        },
+      ],
+    },
+    {
+      ...sampleRows[0],
+      id: "d-2",
+      signed_on: "2026-08-15",
+      handoffs: [
+        {
+          id: "hh-2",
+          departmentId: "dept-2",
+          departmentName: "效果营销二部",
+          services: ["performance/meta"],
+          delivery: "received",
+          workOrderId: "wo-2",
+          staffing: null,
+        },
+      ],
+    },
+  ]
+
+  const matrix = buildAllocationDepartmentPeriodMatrix(rows, { year: "2026", granularity: "quarter" })
+  assert.deepEqual(matrix.periods.map(p => p.periodLabel), ["1-3月", "4-6月份", "7-9月份", "10-12月份"])
+  assert.equal(matrix.rows.length, 2)
+  assert.equal(matrix.rows[0].departmentName, "效果营销一部")
+  assert.equal(matrix.rows[0].annualUniqueCustomers, 1)
+  assert.equal(matrix.rows[0].buckets[0].google, 1)
+  assert.equal(matrix.rows[0].buckets[0].facebook, 1)
+  assert.equal(matrix.rows[0].buckets[0].total, 2)
+  assert.equal(matrix.rows[1].departmentName, "效果营销二部")
+  assert.equal(matrix.rows[1].annualUniqueCustomers, 1)
+  assert.equal(matrix.rows[1].buckets[2].facebook, 1)
+  assert.equal(matrix.rows[1].buckets[2].total, 1)
+  assert.equal(matrix.totals.annualUniqueCustomers, 2)
+  assert.equal(matrix.totals.buckets[0].total, 2)
+  assert.equal(matrix.totals.buckets[2].total, 1)
 })

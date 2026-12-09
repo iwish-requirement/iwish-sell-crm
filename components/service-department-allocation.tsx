@@ -88,13 +88,13 @@ export function ServiceDepartmentAllocation({ pending = false, cutoff }: { pendi
       search,
       month: "all",
       quarter: "all",
-      departmentId: selectedDepartmentId,
-      salesperson: "all",
+      departmentId: "all",
+      salesperson: selectedSalesperson,
       status: selectedStatus,
       sortField,
       sortDirection,
     })
-  }, [workspace, pending, search, selectedDepartmentId, selectedStatus, sortField, sortDirection])
+  }, [workspace, pending, search, selectedSalesperson, selectedStatus, sortField, sortDirection])
 
   const rows = useMemo(() => {
     if (!workspace) return null
@@ -304,7 +304,7 @@ export function ServiceDepartmentAllocation({ pending = false, cutoff }: { pendi
                   </TableHead>
                 )}
                 <TableHead className="whitespace-nowrap">销售人员</TableHead>
-                {!pending && <TableHead>接受部门</TableHead>}
+                {!pending && <TableHead className="w-[180px] max-w-[180px]">接受部门</TableHead>}
                 {!pending && (
                   <TableHead className="whitespace-nowrap text-right">
                     <button type="button" className="inline-flex items-center font-semibold hover:text-foreground" onClick={() => toggleSort("base_fee")}>
@@ -351,7 +351,7 @@ export function ServiceDepartmentAllocation({ pending = false, cutoff }: { pendi
                     )}
                     <TableCell className="whitespace-nowrap">{row.salesperson || "—"}</TableCell>
                     {!pending && (
-                      <TableCell>
+                      <TableCell className="w-[180px] max-w-[180px] whitespace-normal">
                         {departments.length > 0 ? (
                           <div className="flex flex-wrap gap-1">
                             {departments.map(dept => (
