@@ -13,6 +13,18 @@ export type CrmRelease = {
 // Keep the latest version first and only describe features in that release.
 export const crmReleaseNotes: CrmRelease[] = [
   {
+    version: "2026-12-09-01",
+    title: "显示运营系统客户和项目",
+    changes: [
+      {
+        title: "部门承接进度显示运营系统的客户和项目",
+        before: "回传人员名单后，CRM 看不到对应的运营系统客户和项目。",
+        after: "运营系统回传人员名单时带上客户 id 和项目 id，CRM 在运营工单旁显示，便于对账和销售查询。",
+        example: "运营工单 WO-1 旁显示「运营系统客户 clt_188944c3e248 / 项目 33」。",
+      },
+    ],
+  },
+  {
     version: "2026-12-08-02",
     title: "手动发送或补发财务卡片",
     changes: [
