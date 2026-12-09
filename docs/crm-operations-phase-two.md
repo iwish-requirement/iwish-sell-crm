@@ -24,3 +24,21 @@ v1.1.0 交接快照使用当前 CRM 的有效公司名称规则，按需发送�
 - `CRM_OPERATIONS_BASE_URL` 配置运营系统 HTTPS 地址。 `CRM_OPERATIONS_INTAKE_TOKEN` 用于 CRM 发起送单，`CRM_OPERATIONS_CALLBACK_TOKEN` 用于接收人员回传，`CRM_OPERATIONS_JOB_TOKEN` 用于调用调度接口。
 - Cloudflare 每分钟通过 Worker 服务绑定调用受保护的任务路由 `POST /api/jobs/operations-handoffs`。按需检查失败原因后调用 `POST /api/jobs/operations-handoffs?retry=<handoff-id>`。
 - 单独回退第二批时停止调度，将服务端开关关掉，并执行 [数据库回退](../supabase/rollbacks/crm_operations_phase_two.sql)。队列、回执和人员记录保留，第一批的合同确认及部门分配流程继续使用。暂停期间对已入队交接的改派会记录最新快照，恢复前先核对待发范围。
+
+## 人员名单回传的运营系统 id（2026-12-09）
+
+`POST /api/v1/crm/handoff-staffing` 新增两个可选字段，旧版回传不带照常 200：
+
+- `systemClientId`：运营系统客户 id，非空字符串，如 `clt_188944c3e248`。
+- `systemProjectIds`：运营系统项目 id，正整数数组（1–100 个，不重复），如 `[33]`。
+
+存放在交接单名单（`operations_deliveries.staffing`）和每一版历史（`operations_staffing_history.body`）里；新版本缺失某个字段就沿用已存的值，不会清成 null；带了以最新为准。同一版本重放：内容一致仍返回 accepted，运营系统 id 不同则 `STAFFING_VERSION_CONFLICT`。成交详情和分配中心的「部门承接进度」在运营工单旁显示「运营系统客户 … / 项目 …」。
+
+```json
+{ "handoffId": "…", "departmentId": "…", "workOrderId": "WO-1", "scopeVersion": 1, "version": 2,
+  "confirmedAt": "2026-12-09T10:00:00+08:00", "projectLead": { "id": "pm", "name": "负责人" },
+  "systemClientId": "clt_188944c3e248", "systemProjectIds": [33],
+  "staffing": [{ "serviceId": "performance/google", "members": [{ "id": "u1", "name": "优化师甲", "role": "optimizer" }] }] }
+```
+
+迁移 `20261209100000_operations_system_ids.sql`，回滚 `supabase/rollbacks/operations_system_ids.sql`。验收：`node tests/database/operations-system-ids.mjs`、`node tests/database/staffing-callback-schema.mjs`。

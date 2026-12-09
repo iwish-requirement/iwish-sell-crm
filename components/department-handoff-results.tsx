@@ -84,6 +84,10 @@ export function DepartmentHandoffResults({ handoffs, source, recordId }: {
           <div className="space-y-1">
             <p className="text-muted-foreground">{handoff.services.map(service => serviceNames.get(service) ?? service).join("、")}</p>
             {handoff.workOrderId && <p className="break-words text-muted-foreground">运营工单 {handoff.workOrderId}</p>}
+            {(handoff.staffing?.systemClientId || handoff.staffing?.systemProjectIds?.length) &&
+              <p className="break-words text-muted-foreground">
+                运营系统客户 {handoff.staffing.systemClientId ?? "-"} / 项目 {handoff.staffing.systemProjectIds?.join("、") ?? "-"}
+              </p>}
             {(handoff.delivery === "retrying" || handoff.delivery === "failed") &&
               <p className="text-muted-foreground">已尝试 {handoff.deliveryAttempts} 次</p>}
           </div>

@@ -17,6 +17,9 @@ export type DepartmentHandoff = {
   workOrderId?: string | null
   staffing?: {
     projectLead: OperationsPerson
+    /** 运营系统的客户 id / 项目 id（运营系统回传后才有）。 */
+    systemClientId?: string
+    systemProjectIds?: number[]
     staffing: { serviceId: string; members: OperationsMember[] }[]
   } | null
   /** 运营回传过的每一版名单，新的在前（2026-11-25 起记录）。 */
@@ -25,6 +28,8 @@ export type DepartmentHandoff = {
     acceptedAt: string
     scopeVersion?: number
     projectLead: OperationsPerson
+    systemClientId?: string | null
+    systemProjectIds?: number[] | null
     staffing: { serviceId: string; members: OperationsMember[] }[]
   }[]
 }
