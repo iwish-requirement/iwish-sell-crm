@@ -13,6 +13,18 @@ export type CrmRelease = {
 // Keep the latest version first and only describe features in that release.
 export const crmReleaseNotes: CrmRelease[] = [
   {
+    version: "2026-12-09-03",
+    title: "分配中心分季度/分月份分销售统计矩阵与续费页精简",
+    changes: [
+      {
+        title: "分配中心仪表盘新增分季度（月份）× 分销售统计表",
+        before: "分配中心仪表盘未按季度/月份与销售个人维度拆解统计。",
+        after: "新增分季度/分月份切换的分销售与公司整体汇总矩阵表，支持 USD 按汇率折算 CNY，点击时间或销售行可联动筛选下方分配明细。",
+        example: "在分配中心切换到「按季度」或「按月份」，点击某销售行即可联动筛选该销售对应合同明细。",
+      },
+    ],
+  },
+  {
     version: "2026-12-09-02",
     title: "分配中心仪表盘与续费中心全面升级",
     changes: [

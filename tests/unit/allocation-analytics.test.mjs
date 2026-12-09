@@ -2,8 +2,10 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import {
   buildAllocationDashboardStats,
+  buildAllocationSalesMatrix,
   collectAllocationMonths,
   extractContractMonth,
+  extractContractQuarter,
   filterAndSortAllocationRows,
   parseAllocationAmount,
 } from "../../lib/services/allocation-analytics.ts"
@@ -162,4 +164,39 @@ test("aggregates dashboard totals by currency, department, and contract month", 
   assert.equal(dept1?.dealCount, 2)
   assert.equal(dept1?.confirmedCount, 1)
   assert.deepEqual(stats.monthlyTrends.map(m => m.month), ["2026-10", "2026-11"])
+})
+
+test("builds quarter/month x salesperson matrix with USD->CNY conversion and company totals", () => {
+  assert.equal(extractContractQuarter("2026-10-10"), "2026-Q4")
+  assert.equal(extractContractQuarter("2026-03-31"), "2026-Q1")
+  assert.equal(extractContractQuarter(null), null)
+
+  const qMatrix = buildAllocationSalesMatrix(sampleRows, { granularity: "quarter", usdToCnyRate: 7 })
+  assert.deepEqual(qMatrix.periods.map(p => p.periodKey), ["2026-Q4", "__missing__"])
+  const q4 = qMatrix.periods[0]
+  assert.equal(q4.periodLabel, "2026 Q4季度")
+  assert.equal(q4.salesRows.length, 2)
+  assert.equal(q4.totalRow.totalContracts, 2)
+  assert.equal(q4.totalRow.assignedCount, 1)
+  // 30,000 CNY + 12,000 USD * 7 = 114,000 CNY
+  assert.equal(q4.totalRow.baseFeeCnyEquivalent, 114000)
+  assert.equal(q4.totalRow.receivedCnyEquivalent, 30000)
+
+  const mMatrix = buildAllocationSalesMatrix(sampleRows, { granularity: "month", year: "2026", usdToCnyRate: 7 })
+  assert.deepEqual(mMatrix.periods.map(p => p.periodKey), ["2026-11", "2026-10"])
+  assert.equal(mMatrix.periods[0].periodLabel, "2026.11月")
+  assert.equal(mMatrix.periods[0].salesRows[0].salespersonLabel, "张乐")
+  assert.equal(mMatrix.periods[0].salesRows[0].baseFeeCnyEquivalent, 84000)
+
+  const filteredBySales = filterAndSortAllocationRows(sampleRows, {
+    search: "",
+    month: "all",
+    quarter: "2026-Q4",
+    departmentId: "all",
+    salesperson: "张乐",
+    status: "all",
+    sortField: "signed_on",
+    sortDirection: "desc",
+  })
+  assert.deepEqual(filteredBySales.map(r => r.id), ["l-2"])
 })
