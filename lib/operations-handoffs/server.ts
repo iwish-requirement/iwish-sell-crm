@@ -19,6 +19,9 @@ export const staffingCallback = z.object({
   version,
   confirmedAt: z.string().datetime({ offset: true }),
   projectLead: person,
+  // 运营系统自己的客户 / 项目 id（2026-12-09 起可选回传；缺失 = 保持 CRM 已存的值）
+  systemClientId: identifier.optional(),
+  systemProjectIds: z.array(z.number().int().positive().safe()).min(1).max(100).optional(),
   staffing: z.array(z.object({
     serviceId: identifier,
     members: z.array(member).min(1).max(100),
@@ -27,6 +30,9 @@ export const staffingCallback = z.object({
   if (new Set(body.staffing.map(row => row.serviceId)).size !== body.staffing.length ||
       body.staffing.some(row => new Set(row.members.map(member => member.id)).size !== row.members.length)) {
     context.addIssue({ code: z.ZodIssueCode.custom, message: "Duplicate staffing entries" })
+  }
+  if (body.systemProjectIds && new Set(body.systemProjectIds).size !== body.systemProjectIds.length) {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: "Duplicate system project ids" })
   }
 })
 
