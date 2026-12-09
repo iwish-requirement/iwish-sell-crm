@@ -44,6 +44,13 @@ export type AllocationRow = DepartmentResult & {
   submitted_at: string | null
   services: DealContractData["services"] | null
   legacy_department: string | null
+  signed_on?: string | null
+  contract_number?: string | null
+  base_fee?: string | null
+  currency?: string | null
+  received_amount?: string | null
+  received_currency?: string | null
+  received_on?: string | null
 }
 export type AllocationDepartment = { category: string; id: string; name: string }
 export type AllocationWorkspace = { rows: AllocationRow[]; departments: AllocationDepartment[] }

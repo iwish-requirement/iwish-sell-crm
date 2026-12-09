@@ -30,6 +30,7 @@ export const DEAL_CONTRACT_IDENTITY_FIELDS = [
   ["actualPayment", "实际到款时间", "text"],
   ["handoffOn", "服务对接时间", "date"],
   ["serviceStartsOn", "合同服务开始计算日期", "date"],
+  ["serviceEndsOn", "合同服务结束日期", "date"],
   ["salesperson", "销售人员", "text"],
   ["shortName", "客户简称", "text"],
   ["mainlandCompanyName", "大陆公司", "text"],
@@ -121,8 +122,35 @@ export function normalizeDealWebsite(value: string): string | null {
   }
 }
 
-/** 选填：客户简称（运营系统用它当客户名 / 项目名，2026-11-25 新增，旧合同没有）。 */
-const DEAL_CONTRACT_OPTIONAL_FIELDS = new Set<string>(["shortName"])
+/** 选填：客户简称（2026-11-25 新增）、合同服务结束日期（2026-12-09 新增，供续费中心倒计时）。 */
+const DEAL_CONTRACT_OPTIONAL_FIELDS = new Set<string>(["shortName", "serviceEndsOn"])
+
+export function isDealContractOptionalField(field: string): boolean {
+  return DEAL_CONTRACT_OPTIONAL_FIELDS.has(field)
+}
+
+/** 按服务开始日期 + 服务月数自动推算服务结束日期（自然月减 1 天，如 2026-01-01 + 3 月 => 2026-03-31）。 */
+export function calculateServiceEndDate(startDate: string | undefined, months: number): string | null {
+  const input = (startDate ?? "").trim()
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input) || !Number.isInteger(months) || months <= 0) return null
+  const [year, month, day] = input.split("-").map(Number)
+  const start = new Date(Date.UTC(year, month - 1, day))
+  if (
+    start.getUTCFullYear() !== year ||
+    start.getUTCMonth() !== month - 1 ||
+    start.getUTCDate() !== day
+  ) {
+    return null
+  }
+  const targetMonthIndex = month - 1 + months
+  const targetYear = year + Math.floor(targetMonthIndex / 12)
+  const targetMonth = ((targetMonthIndex % 12) + 12) % 12
+  const lastDayOfTargetMonth = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate()
+  const clampedDay = Math.min(day, lastDayOfTargetMonth)
+  const nextPeriodStart = new Date(Date.UTC(targetYear, targetMonth, clampedDay))
+  nextPeriodStart.setUTCDate(nextPeriodStart.getUTCDate() - 1)
+  return nextPeriodStart.toISOString().slice(0, 10)
+}
 
 export function dealContractSubmissionErrors(data: DealContractData, attachmentCount: number): string[] {
   const errors: string[] = []
@@ -143,6 +171,11 @@ export function dealContractSubmissionErrors(data: DealContractData, attachmentC
     if (kind === "website" && !normalizeDealWebsite(value)) errors.push(label)
     if (kind === "cooperation" && !DEAL_COOPERATION_MODES.some(([key]) => key === value)) errors.push(label)
     if (kind === "currency" && !isDealCurrency(value)) errors.push(label)
+  }
+  const start = data.serviceStartsOn?.trim() ?? ""
+  const end = data.serviceEndsOn?.trim() ?? ""
+  if (start && end && /^\d{4}-\d{2}-\d{2}$/.test(start) && /^\d{4}-\d{2}-\d{2}$/.test(end) && end < start) {
+    errors.push("合同服务结束日期不能早于开始日期")
   }
   if (Object.keys(data.services).length === 0) errors.push("服务内容")
   for (const group of DEAL_CONTRACT_SERVICES) {

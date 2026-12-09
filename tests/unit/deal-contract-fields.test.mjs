@@ -5,6 +5,7 @@ import {
   DEAL_FINANCE_FIELDS,
   DEAL_CONTRACT_SERVICES,
   NO_CONTRACT_ATTACHMENTS,
+  calculateServiceEndDate,
   dealContractSubmissionErrors,
   isDealContractFieldVisible,
   normalizeDealWebsite,
@@ -98,4 +99,20 @@ test("contract and historical dates use the same Shanghai calendar date", () => 
     assert.equal(dealDateInputValue(value), "")
     assert.equal(formatDealDate(value), value ?? "")
   }
+})
+
+test("serviceEndsOn is optional, rejects dates before serviceStartsOn, and supports period calculation", () => {
+  assert.deepEqual(dealContractSubmissionErrors({ ...completed, serviceEndsOn: "" }, 1), [])
+  assert.deepEqual(
+    dealContractSubmissionErrors({ ...completed, serviceStartsOn: "2026-06-01", serviceEndsOn: "2026-05-31" }, 1),
+    ["合同服务结束日期不能早于开始日期"],
+  )
+  assert.deepEqual(
+    dealContractSubmissionErrors({ ...completed, serviceStartsOn: "2026-06-01", serviceEndsOn: "2026-08-31" }, 1),
+    [],
+  )
+  assert.equal(calculateServiceEndDate("2026-01-01", 3), "2026-03-31")
+  assert.equal(calculateServiceEndDate("2026-01-31", 1), "2026-02-27")
+  assert.equal(calculateServiceEndDate("2026-06-15", 12), "2027-06-14")
+  assert.equal(calculateServiceEndDate("invalid", 3), null)
 })

@@ -1,0 +1,408 @@
+import type { AllocationRow } from "./department-allocation"
+
+export type AllocationStatusKey =
+  | "pending_allocation"
+  | "awaiting_ops"
+  | "ops_received"
+  | "staffing_confirmed"
+  | "delivery_issue"
+
+export type AllocationSortField = "signed_on" | "submitted_at" | "base_fee" | "company" | "status"
+export type AllocationSortDirection = "asc" | "desc"
+
+export type AllocationFilterState = {
+  search: string
+  month: string // "all" | "__missing__" | "YYYY-MM"
+  departmentId: string // "all" | "__unassigned__" | department uuid
+  status: "all" | AllocationStatusKey
+  sortField: AllocationSortField
+  sortDirection: AllocationSortDirection
+}
+
+export type CurrencyAmountSummary = {
+  currency: string
+  baseFeeTotal: number
+  baseFeeCount: number
+  receivedTotal: number
+  receivedCount: number
+}
+
+export type AllocationDepartmentStat = {
+  departmentId: string
+  departmentName: string
+  dealCount: number
+  confirmedCount: number
+  cnyBaseFee: number
+  usdBaseFee: number
+  cnyReceived: number
+  usdReceived: number
+}
+
+export type AllocationMonthlyTrend = {
+  month: string
+  dealCount: number
+  assignedCount: number
+  confirmedCount: number
+  cnyBaseFee: number
+  usdBaseFee: number
+  cnyReceived: number
+  usdReceived: number
+}
+
+export type AllocationDashboardStats = {
+  total: number
+  pendingAllocation: number
+  awaitingOps: number
+  opsReceived: number
+  staffingConfirmed: number
+  deliveryIssue: number
+  missingSignedDateCount: number
+  missingBaseFeeCount: number
+  currencyTotals: CurrencyAmountSummary[]
+  departmentStats: AllocationDepartmentStat[]
+  monthlyTrends: AllocationMonthlyTrend[]
+}
+
+export const ALLOCATION_STATUS_LABELS: Record<AllocationStatusKey, string> = {
+  pending_allocation: "待分配部门",
+  awaiting_ops: "待运营收单",
+  ops_received: "运营已收单",
+  staffing_confirmed: "人员已确认",
+  delivery_issue: "送单异常",
+}
+
+const STATUS_SORT_ORDER: Record<AllocationStatusKey, number> = {
+  pending_allocation: 1,
+  delivery_issue: 2,
+  awaiting_ops: 3,
+  ops_received: 4,
+  staffing_confirmed: 5,
+}
+
+export function parseAllocationAmount(value: string | number | null | undefined): number | null {
+  if (typeof value === "number") return Number.isFinite(value) ? value : null
+  if (typeof value !== "string") return null
+  const normalized = value.replace(/[\s,¥￥$]/g, "").trim()
+  if (!normalized || !/^-?\d+(?:\.\d+)?$/.test(normalized)) return null
+  const parsed = Number(normalized)
+  return Number.isFinite(parsed) ? parsed : null
+}
+
+export function normalizeAllocationDate(value: string | null | undefined): string | null {
+  if (!value) return null
+  const trimmed = value.trim()
+  const match = trimmed.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/)
+  if (!match) return null
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null
+  return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`
+}
+
+export function extractContractMonth(signedOn: string | null | undefined): string | null {
+  const normalized = normalizeAllocationDate(signedOn)
+  return normalized ? normalized.slice(0, 7) : null
+}
+
+export function normalizeCurrency(value: string | null | undefined): string {
+  const trimmed = (value ?? "").trim().toUpperCase()
+  return trimmed || "UNSPECIFIED"
+}
+
+export function isRowAssigned(row: AllocationRow): boolean {
+  return row.handoffs.length > 0 && row.assignedAt === row.submitted_at
+}
+
+export function getAllocationStatusKey(row: AllocationRow): AllocationStatusKey {
+  if (!isRowAssigned(row)) return "pending_allocation"
+  if (row.handoffs.some(h => h.delivery === "failed" || h.delivery === "retrying")) return "delivery_issue"
+  if (row.handoffs.length > 0 && row.handoffs.every(h => Boolean(h.staffing))) return "staffing_confirmed"
+  if (row.handoffs.some(h => Boolean(h.staffing))) return "staffing_confirmed"
+  if (row.handoffs.every(h => Boolean(h.workOrderId))) return "ops_received"
+  return "awaiting_ops"
+}
+
+export function getRowDepartmentNames(row: AllocationRow): { id: string; name: string }[] {
+  const seen = new Map<string, string>()
+  for (const handoff of row.handoffs) {
+    if (handoff.departmentId && !seen.has(handoff.departmentId)) {
+      seen.set(handoff.departmentId, handoff.departmentName)
+    }
+  }
+  return Array.from(seen.entries()).map(([id, name]) => ({ id, name }))
+}
+
+export function collectAllocationMonths(rows: AllocationRow[]): { months: string[]; hasMissing: boolean } {
+  const monthSet = new Set<string>()
+  let hasMissing = false
+  for (const row of rows) {
+    const month = extractContractMonth(row.signed_on)
+    if (month) monthSet.add(month)
+    else hasMissing = true
+  }
+  return {
+    months: Array.from(monthSet).sort((a, b) => b.localeCompare(a)),
+    hasMissing,
+  }
+}
+
+export function collectAllocationDepartmentOptions(
+  rows: AllocationRow[],
+  workspaceDepartments: { id: string; name: string }[],
+): { id: string; name: string }[] {
+  const map = new Map<string, string>()
+  for (const dept of workspaceDepartments) {
+    if (dept.id && !map.has(dept.id)) map.set(dept.id, dept.name)
+  }
+  for (const row of rows) {
+    for (const handoff of row.handoffs) {
+      if (handoff.departmentId && !map.has(handoff.departmentId)) {
+        map.set(handoff.departmentId, handoff.departmentName)
+      }
+    }
+  }
+  return Array.from(map.entries())
+    .map(([id, name]) => ({ id, name }))
+    .sort((a, b) => a.name.localeCompare(b.name, "zh-CN"))
+}
+
+export function filterAndSortAllocationRows(
+  rows: AllocationRow[],
+  filter: AllocationFilterState,
+): AllocationRow[] {
+  const query = filter.search.trim().toLowerCase()
+
+  const filtered = rows.filter(row => {
+    if (query) {
+      const deptNames = row.handoffs.map(h => h.departmentName)
+      const candidates = [
+        row.company,
+        row.mainlandCompanyName,
+        row.hongKongCompanyName,
+        row.salesperson,
+        row.contract_number,
+        row.legacy_department,
+        ...deptNames,
+      ]
+      if (!candidates.some(value => value?.toLowerCase().includes(query))) return false
+    }
+
+    if (filter.month !== "all") {
+      const month = extractContractMonth(row.signed_on)
+      if (filter.month === "__missing__") {
+        if (month !== null) return false
+      } else if (month !== filter.month) {
+        return false
+      }
+    }
+
+    if (filter.departmentId !== "all") {
+      const assigned = isRowAssigned(row)
+      if (filter.departmentId === "__unassigned__") {
+        if (assigned && row.handoffs.length > 0) return false
+      } else if (!row.handoffs.some(h => h.departmentId === filter.departmentId)) {
+        return false
+      }
+    }
+
+    if (filter.status !== "all") {
+      if (getAllocationStatusKey(row) !== filter.status) return false
+    }
+
+    return true
+  })
+
+  const dir = filter.sortDirection === "asc" ? 1 : -1
+
+  return [...filtered].sort((a, b) => {
+    let cmp = 0
+    if (filter.sortField === "signed_on") {
+      const da = normalizeAllocationDate(a.signed_on)
+      const db = normalizeAllocationDate(b.signed_on)
+      if (!da && !db) cmp = 0
+      else if (!da) return 1
+      else if (!db) return -1
+      else cmp = da.localeCompare(db) * dir
+    } else if (filter.sortField === "submitted_at") {
+      const ta = a.submitted_at ? Date.parse(a.submitted_at) : NaN
+      const tb = b.submitted_at ? Date.parse(b.submitted_at) : NaN
+      const va = Number.isFinite(ta)
+      const vb = Number.isFinite(tb)
+      if (!va && !vb) cmp = 0
+      else if (!va) return 1
+      else if (!vb) return -1
+      else cmp = (ta - tb) * dir
+    } else if (filter.sortField === "base_fee") {
+      const aa = parseAllocationAmount(a.base_fee)
+      const ab = parseAllocationAmount(b.base_fee)
+      if (aa === null && ab === null) cmp = 0
+      else if (aa === null) return 1
+      else if (ab === null) return -1
+      else cmp = (aa - ab) * dir
+    } else if (filter.sortField === "company") {
+      cmp = (a.company || "").localeCompare(b.company || "", "zh-CN") * dir
+    } else if (filter.sortField === "status") {
+      cmp = (STATUS_SORT_ORDER[getAllocationStatusKey(a)] - STATUS_SORT_ORDER[getAllocationStatusKey(b)]) * dir
+    }
+
+    if (cmp !== 0) return cmp
+    const ta = a.submitted_at ? Date.parse(a.submitted_at) : 0
+    const tb = b.submitted_at ? Date.parse(b.submitted_at) : 0
+    if (ta !== tb) return tb - ta
+    return a.id.localeCompare(b.id)
+  })
+}
+
+export function buildAllocationDashboardStats(rows: AllocationRow[]): AllocationDashboardStats {
+  let pendingAllocation = 0
+  let awaitingOps = 0
+  let opsReceived = 0
+  let staffingConfirmed = 0
+  let deliveryIssue = 0
+  let missingSignedDateCount = 0
+  let missingBaseFeeCount = 0
+
+  const currencyMap = new Map<string, CurrencyAmountSummary>()
+  const deptMap = new Map<string, AllocationDepartmentStat>()
+  const monthMap = new Map<string, AllocationMonthlyTrend>()
+
+  const getOrCreateCurrency = (currency: string): CurrencyAmountSummary => {
+    let entry = currencyMap.get(currency)
+    if (!entry) {
+      entry = { currency, baseFeeTotal: 0, baseFeeCount: 0, receivedTotal: 0, receivedCount: 0 }
+      currencyMap.set(currency, entry)
+    }
+    return entry
+  }
+
+  for (const row of rows) {
+    const status = getAllocationStatusKey(row)
+    if (status === "pending_allocation") pendingAllocation += 1
+    else if (status === "awaiting_ops") awaitingOps += 1
+    else if (status === "ops_received") opsReceived += 1
+    else if (status === "staffing_confirmed") staffingConfirmed += 1
+    else if (status === "delivery_issue") deliveryIssue += 1
+
+    const baseFee = parseAllocationAmount(row.base_fee)
+    const baseCurrency = normalizeCurrency(row.currency)
+    if (baseFee !== null) {
+      const bucket = getOrCreateCurrency(baseCurrency)
+      bucket.baseFeeTotal += baseFee
+      bucket.baseFeeCount += 1
+    } else {
+      missingBaseFeeCount += 1
+    }
+
+    const receivedAmount = parseAllocationAmount(row.received_amount)
+    const receivedCurrency = normalizeCurrency(row.received_currency || row.currency)
+    if (receivedAmount !== null) {
+      const bucket = getOrCreateCurrency(receivedCurrency)
+      bucket.receivedTotal += receivedAmount
+      bucket.receivedCount += 1
+    }
+
+    const seenDepts = new Set<string>()
+    for (const handoff of row.handoffs) {
+      if (!handoff.departmentId || seenDepts.has(handoff.departmentId)) continue
+      seenDepts.add(handoff.departmentId)
+      let stat = deptMap.get(handoff.departmentId)
+      if (!stat) {
+        stat = {
+          departmentId: handoff.departmentId,
+          departmentName: handoff.departmentName,
+          dealCount: 0,
+          confirmedCount: 0,
+          cnyBaseFee: 0,
+          usdBaseFee: 0,
+          cnyReceived: 0,
+          usdReceived: 0,
+        }
+        deptMap.set(handoff.departmentId, stat)
+      }
+      stat.dealCount += 1
+      if (handoff.staffing) stat.confirmedCount += 1
+      if (baseFee !== null) {
+        if (baseCurrency === "CNY") stat.cnyBaseFee += baseFee
+        else if (baseCurrency === "USD") stat.usdBaseFee += baseFee
+      }
+      if (receivedAmount !== null) {
+        if (receivedCurrency === "CNY") stat.cnyReceived += receivedAmount
+        else if (receivedCurrency === "USD") stat.usdReceived += receivedAmount
+      }
+    }
+
+    const month = extractContractMonth(row.signed_on)
+    if (!month) {
+      missingSignedDateCount += 1
+    } else {
+      let trend = monthMap.get(month)
+      if (!trend) {
+        trend = {
+          month,
+          dealCount: 0,
+          assignedCount: 0,
+          confirmedCount: 0,
+          cnyBaseFee: 0,
+          usdBaseFee: 0,
+          cnyReceived: 0,
+          usdReceived: 0,
+        }
+        monthMap.set(month, trend)
+      }
+      trend.dealCount += 1
+      if (isRowAssigned(row)) trend.assignedCount += 1
+      if (status === "staffing_confirmed") trend.confirmedCount += 1
+      if (baseFee !== null) {
+        if (baseCurrency === "CNY") trend.cnyBaseFee += baseFee
+        else if (baseCurrency === "USD") trend.usdBaseFee += baseFee
+      }
+      if (receivedAmount !== null) {
+        if (receivedCurrency === "CNY") trend.cnyReceived += receivedAmount
+        else if (receivedCurrency === "USD") trend.usdReceived += receivedAmount
+      }
+    }
+  }
+
+  const currencyOrder = ["CNY", "USD"]
+  const currencyTotals = Array.from(currencyMap.values()).sort((a, b) => {
+    const ia = currencyOrder.indexOf(a.currency)
+    const ib = currencyOrder.indexOf(b.currency)
+    if (ia !== -1 || ib !== -1) return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib)
+    return a.currency.localeCompare(b.currency)
+  })
+
+  const departmentStats = Array.from(deptMap.values()).sort((a, b) => {
+    if (b.dealCount !== a.dealCount) return b.dealCount - a.dealCount
+    return a.departmentName.localeCompare(b.departmentName, "zh-CN")
+  })
+
+  const monthlyTrends = Array.from(monthMap.values()).sort((a, b) => a.month.localeCompare(b.month))
+
+  return {
+    total: rows.length,
+    pendingAllocation,
+    awaitingOps,
+    opsReceived,
+    staffingConfirmed,
+    deliveryIssue,
+    missingSignedDateCount,
+    missingBaseFeeCount,
+    currencyTotals,
+    departmentStats,
+    monthlyTrends,
+  }
+}
+
+export function formatMoneyDisplay(amount: number | null, currency: string | null | undefined): string {
+  if (amount === null || !Number.isFinite(amount)) return "—"
+  const code = (currency ?? "").trim().toUpperCase()
+  if (code === "CNY" || code === "USD") {
+    return new Intl.NumberFormat("zh-CN", {
+      style: "currency",
+      currency: code,
+      maximumFractionDigits: 2,
+    }).format(amount)
+  }
+  return new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 }).format(amount)
+}
