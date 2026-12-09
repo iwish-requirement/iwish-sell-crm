@@ -13,6 +13,18 @@ export type CrmRelease = {
 // Keep the latest version first and only describe features in that release.
 export const crmReleaseNotes: CrmRelease[] = [
   {
+    version: "2026-12-09-05",
+    title: "分配中心「新客户分配情况」部门×季度×渠道统计表",
+    changes: [
+      {
+        title: "1:1 上线部门 × 年度总客户 × 季度/月份 × Google/Facebook/合计统计表",
+        before: "分配中心统计表按销售竖排，未按承接部门与 Google/Facebook 渠道横向展示季度分配情况。",
+        after: "改为按承接部门分行、按年度总客户 + 1-3月/4-6月份/7-9月份/10-12月份（可切按月份）× Google/Facebook/合计展示，支持按销售筛选与点击部门/季度下钻明细。",
+        example: "点击「效果营销二部」与「7-9月份」交叉单元格，即可直接筛选该部门该季度的分配明细。",
+      },
+    ],
+  },
+  {
     version: "2026-12-09-04",
     title: "分配数量矩阵极简优化与续费中心交互升级",
     changes: [

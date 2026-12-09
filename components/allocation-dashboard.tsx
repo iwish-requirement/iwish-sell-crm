@@ -10,12 +10,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import type { AllocationRow } from "@/lib/services/department-allocation"
 import {
-  buildAllocationSalesMatrix,
+  buildAllocationDepartmentPeriodMatrix,
   collectAllocationYears,
   formatMoneyDisplay,
   type AllocationDashboardStats,
   type AllocationMatrixGranularity,
-  type AllocationSalesMatrixRow,
 } from "@/lib/services/allocation-analytics"
 
 type Props = {
@@ -41,28 +40,28 @@ export function AllocationDashboard({
   selectedQuarter,
   onSelectQuarter,
   selectedSalesperson,
-  onSelectSalesperson,
 }: Props) {
-  const [granularity, setGranularity] = useState<AllocationMatrixGranularity>("quarter")
-  const [selectedYear, setSelectedYear] = useState<string>("all")
-  const [trendMode, setTrendMode] = useState<"count" | "cny" | "usd">("count")
-
   const yearOptions = useMemo(() => collectAllocationYears(matrixSourceRows), [matrixSourceRows])
+  const defaultYear = yearOptions[0] ?? String(new Date().getFullYear())
+  const [selectedYear, setSelectedYear] = useState<string>("")
+  const activeYear = selectedYear && yearOptions.includes(selectedYear) ? selectedYear : defaultYear
+  const [granularity, setGranularity] = useState<AllocationMatrixGranularity>("quarter")
+  const [trendMode, setTrendMode] = useState<"count" | "cny" | "usd">("count")
 
   const matrix = useMemo(
     () =>
-      buildAllocationSalesMatrix(matrixSourceRows, {
+      buildAllocationDepartmentPeriodMatrix(matrixSourceRows, {
+        year: activeYear,
         granularity,
-        year: selectedYear,
       }),
-    [matrixSourceRows, granularity, selectedYear],
+    [matrixSourceRows, activeYear, granularity],
   )
 
   const cny = stats.currencyTotals.find(item => item.currency === "CNY")
   const usd = stats.currencyTotals.find(item => item.currency === "USD")
   const otherCurrencies = stats.currencyTotals.filter(item => item.currency !== "CNY" && item.currency !== "USD")
 
-  function handlePeriodClick(periodKey: string) {
+  function handlePeriodHeaderClick(periodKey: string) {
     if (granularity === "quarter") {
       onSelectMonth("all")
       onSelectQuarter(selectedQuarter === periodKey ? "all" : periodKey)
@@ -72,24 +71,21 @@ export function AllocationDashboard({
     }
   }
 
-  function handleSalesRowClick(periodKey: string, row: AllocationSalesMatrixRow) {
-    if (row.isTotalRow) {
-      handlePeriodClick(periodKey)
-      if (selectedSalesperson !== "all") onSelectSalesperson("all")
+  function handleDeptPeriodClick(departmentId: string, periodKey?: string) {
+    if (!periodKey) {
+      onSelectDepartment(selectedDepartmentId === departmentId ? "all" : departmentId)
       return
     }
-    const isSameSales = selectedSalesperson === row.salespersonKey
+    const isSameDept = selectedDepartmentId === departmentId
     const isSamePeriod =
       granularity === "quarter" ? selectedQuarter === periodKey : selectedMonth === periodKey
-
-    if (isSameSales && isSamePeriod) {
-      onSelectSalesperson("all")
+    if (isSameDept && isSamePeriod) {
+      onSelectDepartment("all")
       onSelectQuarter("all")
       onSelectMonth("all")
       return
     }
-
-    onSelectSalesperson(row.salespersonKey)
+    onSelectDepartment(departmentId)
     if (granularity === "quarter") {
       onSelectMonth("all")
       onSelectQuarter(periodKey)
@@ -213,11 +209,16 @@ export function AllocationDashboard({
       <Card>
         <CardHeader className="flex flex-col gap-3 pb-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <CardTitle className="text-sm font-semibold">
-              分配数量统计（{granularity === "quarter" ? "按季度" : "按月份"} · 分销售）
+            <CardTitle className="text-base font-bold">
+              {activeYear}年新客户分配情况
+              {selectedSalesperson !== "all" && (
+                <Badge variant="secondary" className="ml-2 text-xs font-normal">
+                  销售：{selectedSalesperson === "__unassigned__" ? "未指定" : selectedSalesperson}
+                </Badge>
+              )}
             </CardTitle>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              按合同签订时间归属，点击任意时间或销售可联动筛选下方明细
+              按合同签订时间统计各承接部门分配数量；点击部门或季度可联动筛选下方明细
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -242,13 +243,12 @@ export function AllocationDashboard({
               </Button>
             </div>
 
-            <Select value={selectedYear} onValueChange={setSelectedYear}>
-              <SelectTrigger className="h-8 w-[112px] text-xs" aria-label="统计年份">
+            <Select value={activeYear} onValueChange={setSelectedYear}>
+              <SelectTrigger className="h-8 w-[104px] text-xs" aria-label="统计年份">
                 <SelectValue placeholder="年份" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">全部年份</SelectItem>
-                {yearOptions.map(year => (
+                {(yearOptions.length > 0 ? yearOptions : [activeYear]).map(year => (
                   <SelectItem key={year} value={year}>{year}年</SelectItem>
                 ))}
               </SelectContent>
@@ -256,108 +256,145 @@ export function AllocationDashboard({
           </div>
         </CardHeader>
         <CardContent className="p-0">
-          {matrix.periods.length === 0 ? (
-            <p className="p-8 text-center text-sm text-muted-foreground">暂无可统计的分配合同数据</p>
+          {matrix.rows.length === 0 ? (
+            <p className="p-8 text-center text-sm text-muted-foreground">{activeYear}年暂无已分配部门的新客户记录</p>
           ) : (
-            <div className="max-h-[380px] w-full overflow-auto border-t">
-              <Table className="text-sm">
-                <TableHeader className="sticky top-0 z-10 bg-muted/90 backdrop-blur">
-                  <TableRow>
-                    <TableHead className="w-[140px] border-r text-xs font-semibold">时间</TableHead>
-                    <TableHead className="w-[160px] border-r text-xs font-semibold">销售</TableHead>
-                    <TableHead className="text-right text-xs font-semibold">合同数</TableHead>
-                    <TableHead className="text-right text-xs font-semibold">已分配</TableHead>
-                    <TableHead className="text-right text-xs font-semibold">待分配</TableHead>
-                    <TableHead className="text-right text-xs font-semibold">人员已确认</TableHead>
+            <div className="w-full overflow-x-auto border-t">
+              <Table className="border-collapse text-xs">
+                <TableHeader>
+                  <TableRow className="bg-muted/50">
+                    <TableHead className="border-r text-center font-semibold text-foreground whitespace-nowrap">
+                      新客户数量
+                    </TableHead>
+                    <TableHead
+                      rowSpan={2}
+                      className="w-[96px] border-r text-center font-semibold text-foreground whitespace-normal leading-tight"
+                    >
+                      {activeYear}年年度总客户
+                    </TableHead>
+                    {matrix.periods.map(period => {
+                      const active =
+                        granularity === "quarter"
+                          ? selectedQuarter === period.periodKey
+                          : selectedMonth === period.periodKey
+                      return (
+                        <TableHead
+                          key={period.periodKey}
+                          colSpan={3}
+                          onClick={() => handlePeriodHeaderClick(period.periodKey)}
+                          className={`cursor-pointer border-r text-center font-semibold whitespace-nowrap transition-colors last:border-r-0 ${
+                            active
+                              ? "bg-primary/15 text-primary"
+                              : "text-foreground hover:bg-muted"
+                          }`}
+                        >
+                          {period.periodLabel}
+                        </TableHead>
+                      )
+                    })}
+                  </TableRow>
+                  <TableRow className="bg-muted/30">
+                    <TableHead className="border-r text-center font-semibold text-foreground whitespace-nowrap">
+                      部门
+                    </TableHead>
+                    {matrix.periods.map(period => (
+                      <Fragment key={`${period.periodKey}-sub`}>
+                        <TableHead className="border-r px-2 text-center font-medium text-muted-foreground whitespace-nowrap">
+                          Google
+                        </TableHead>
+                        <TableHead className="border-r px-2 text-center font-medium text-muted-foreground whitespace-nowrap">
+                          Facebook
+                        </TableHead>
+                        <TableHead className="border-r px-2 text-center font-semibold text-foreground whitespace-nowrap last:border-r-0">
+                          合计
+                        </TableHead>
+                      </Fragment>
+                    ))}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {matrix.periods.map(period => {
-                    const rowsInBlock = [...period.salesRows, period.totalRow]
-                    const periodActive =
-                      granularity === "quarter"
-                        ? selectedQuarter === period.periodKey
-                        : selectedMonth === period.periodKey
+                  {matrix.rows.map(row => {
+                    const deptActive = selectedDepartmentId === row.departmentId
                     return (
-                      <Fragment key={period.periodKey}>
-                        {rowsInBlock.map((row, idx) => {
-                          const rowActive =
-                            periodActive &&
-                            (row.isTotalRow
-                              ? selectedSalesperson === "all"
-                              : selectedSalesperson === row.salespersonKey)
+                      <TableRow
+                        key={row.departmentId}
+                        className={deptActive ? "bg-primary/5" : "hover:bg-muted/30"}
+                      >
+                        <TableCell
+                          className={`cursor-pointer border-r text-center font-medium whitespace-nowrap ${
+                            deptActive ? "text-primary font-semibold" : "text-foreground"
+                          }`}
+                          onClick={() => handleDeptPeriodClick(row.departmentId)}
+                        >
+                          <span className="inline-flex items-center gap-1">
+                            {row.departmentName}
+                            {deptActive && <Badge variant="secondary" className="px-1 py-0 text-[10px]">已选</Badge>}
+                          </span>
+                        </TableCell>
+                        <TableCell
+                          className="cursor-pointer border-r text-center font-semibold tabular-nums"
+                          onClick={() => handleDeptPeriodClick(row.departmentId)}
+                        >
+                          {row.annualUniqueCustomers}
+                        </TableCell>
+                        {row.buckets.map(bucket => {
+                          const cellActive =
+                            deptActive &&
+                            (granularity === "quarter"
+                              ? selectedQuarter === bucket.periodKey
+                              : selectedMonth === bucket.periodKey)
+                          const tip = bucket.other > 0
+                            ? `Google ${bucket.google} · Facebook ${bucket.facebook} · 其他渠道 ${bucket.other}`
+                            : undefined
                           return (
-                            <TableRow
-                              key={`${period.periodKey}-${row.salespersonKey}`}
-                              className={`cursor-pointer ${
-                                row.isTotalRow
-                                  ? "border-b-2 bg-muted/40 font-semibold hover:bg-muted/70"
-                                  : rowActive
-                                    ? "bg-primary/10 hover:bg-primary/15"
-                                    : "hover:bg-muted/30"
-                              }`}
-                              onClick={() => handleSalesRowClick(period.periodKey, row)}
-                            >
-                              {idx === 0 && (
-                                <TableCell
-                                  rowSpan={rowsInBlock.length}
-                                  className={`border-r align-middle font-medium whitespace-nowrap ${
-                                    periodActive ? "bg-primary/10 text-primary" : "bg-muted/20 text-foreground"
-                                  }`}
-                                  onClick={e => {
-                                    e.stopPropagation()
-                                    handlePeriodClick(period.periodKey)
-                                  }}
-                                >
-                                  {period.periodLabel}
-                                </TableCell>
-                              )}
-                              <TableCell className="border-r whitespace-nowrap">
-                                <span className="inline-flex items-center gap-1.5">
-                                  {row.isTotalRow ? "合计" : row.salespersonLabel}
-                                  {rowActive && <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">已选</Badge>}
-                                </span>
+                            <Fragment key={`${row.departmentId}-${bucket.periodKey}`}>
+                              <TableCell
+                                className={`cursor-pointer border-r px-2 text-center tabular-nums ${
+                                  cellActive ? "bg-primary/10" : ""
+                                } ${bucket.google === 0 ? "text-muted-foreground/60" : ""}`}
+                                onClick={() => handleDeptPeriodClick(row.departmentId, bucket.periodKey)}
+                              >
+                                {bucket.google}
                               </TableCell>
-                              <TableCell className="text-right tabular-nums">{row.totalContracts}</TableCell>
-                              <TableCell className="text-right font-semibold tabular-nums text-foreground">
-                                {row.assignedCount}
+                              <TableCell
+                                className={`cursor-pointer border-r px-2 text-center tabular-nums ${
+                                  cellActive ? "bg-primary/10" : ""
+                                } ${bucket.facebook === 0 ? "text-muted-foreground/60" : ""}`}
+                                onClick={() => handleDeptPeriodClick(row.departmentId, bucket.periodKey)}
+                              >
+                                {bucket.facebook}
                               </TableCell>
-                              <TableCell className="text-right tabular-nums">
-                                {row.pendingCount > 0 ? (
-                                  <span className="font-medium text-amber-600">{row.pendingCount}</span>
-                                ) : (
-                                  <span className="text-muted-foreground">0</span>
-                                )}
+                              <TableCell
+                                title={tip}
+                                className={`cursor-pointer border-r px-2 text-center font-semibold tabular-nums last:border-r-0 ${
+                                  cellActive ? "bg-primary/15 text-primary" : "bg-muted/15"
+                                } ${bucket.total === 0 ? "text-muted-foreground/60 font-normal" : ""}`}
+                                onClick={() => handleDeptPeriodClick(row.departmentId, bucket.periodKey)}
+                              >
+                                {bucket.total}
                               </TableCell>
-                              <TableCell className="text-right tabular-nums text-emerald-700">
-                                {row.confirmedCount}
-                              </TableCell>
-                            </TableRow>
+                            </Fragment>
                           )
                         })}
-                      </Fragment>
+                      </TableRow>
                     )
                   })}
 
-                  {matrix.periods.length > 1 && (
-                    <TableRow className="border-t-2 bg-muted/60 font-semibold">
-                      <TableCell colSpan={2} className="border-r whitespace-nowrap">
-                        全周期合计
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">{matrix.grandTotal.totalContracts}</TableCell>
-                      <TableCell className="text-right tabular-nums">{matrix.grandTotal.assignedCount}</TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {matrix.grandTotal.pendingCount > 0 ? (
-                          <span className="text-amber-600">{matrix.grandTotal.pendingCount}</span>
-                        ) : (
-                          <span className="text-muted-foreground">0</span>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums text-emerald-700">
-                        {matrix.grandTotal.confirmedCount}
-                      </TableCell>
-                    </TableRow>
-                  )}
+                  <TableRow className="border-t-2 bg-muted/50 font-semibold">
+                    <TableCell className="border-r text-center whitespace-nowrap">合计</TableCell>
+                    <TableCell className="border-r text-center tabular-nums">
+                      {matrix.totals.annualUniqueCustomers}
+                    </TableCell>
+                    {matrix.totals.buckets.map(bucket => (
+                      <Fragment key={`total-${bucket.periodKey}`}>
+                        <TableCell className="border-r px-2 text-center tabular-nums">{bucket.google}</TableCell>
+                        <TableCell className="border-r px-2 text-center tabular-nums">{bucket.facebook}</TableCell>
+                        <TableCell className="border-r bg-muted/60 px-2 text-center tabular-nums last:border-r-0">
+                          {bucket.total}
+                        </TableCell>
+                      </Fragment>
+                    ))}
+                  </TableRow>
                 </TableBody>
               </Table>
             </div>
