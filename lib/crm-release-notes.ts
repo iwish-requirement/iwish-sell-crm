@@ -13,6 +13,24 @@ export type CrmRelease = {
 // Keep the latest version first and only describe features in that release.
 export const crmReleaseNotes: CrmRelease[] = [
   {
+    version: "2026-12-09-04",
+    title: "分配数量矩阵极简优化与续费中心交互升级",
+    changes: [
+      {
+        title: "分配中心统计表精简为纯分配数量与清爽样式",
+        before: "统计表列数偏多且配色较重。",
+        after: "精简为时间、销售、合同数、已分配、待分配、人员已确认 6 列，采用系统统一浅色风格并固定表头。",
+        example: "切换「按季度 / 按月份」即可快速查看各销售分配单量并点击筛选明细。",
+      },
+      {
+        title: "续费中心客户名称可直接点击，并自动带出已有合同到期日",
+        before: "需要横向滚动点击右侧操作按钮，且部分已有旧合同到期日的记录未自动带出。",
+        after: "点击客户名称即可直接打开跟进与判断抽屉；自动回退读取旧合同到期日，未设日期的记录支持按服务开始日一键 +3月/+6月/+12月 快捷补齐。",
+        example: "点击客户名称打开抽屉，或在列表直接点「+3月」即可完成预计续费日补录。",
+      },
+    ],
+  },
+  {
     version: "2026-12-09-03",
     title: "分配中心分季度/分月份分销售统计矩阵与续费页精简",
     changes: [

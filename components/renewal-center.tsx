@@ -30,6 +30,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/components/ui/textarea"
 import { getBrowserSupabaseClient } from "@/lib/supabase/client"
 import { formatMoneyDisplay } from "@/lib/services/allocation-analytics"
+import { calculateServiceEndDate } from "@/lib/services/deal-contract-fields"
 import {
   AD_SETTLEMENT_METHOD_OPTIONS,
   RENEWAL_STATUS_META,
@@ -81,6 +82,7 @@ export function RenewalCenter() {
   const [showAllColumns, setShowAllColumns] = useState(false)
 
   const [editingRow, setEditingRow] = useState<RenewalCenterRow | null>(null)
+  const [quickSavingLeadId, setQuickSavingLeadId] = useState<string | null>(null)
   const [handledFocusId, setHandledFocusId] = useState<string | null>(null)
   const [renewalDialogTarget, setRenewalDialogTarget] = useState<{
     leadId: string
@@ -195,6 +197,21 @@ export function RenewalCenter() {
     setSalesOwner("all")
     setStatusFilter("all")
     setFirstRenewalOnly("all")
+  }
+
+  async function handleQuickSetRenewalDate(row: RenewalCenterRow, months: number) {
+    const computed = calculateServiceEndDate(row.serviceStartsOn ?? undefined, months)
+    if (!computed) return
+    setQuickSavingLeadId(row.leadId)
+    try {
+      await saveRenewalRecord(row.leadId, { expectedRenewalDate: computed })
+      toast.success(`已设置预计续费时间：${computed}`)
+      setRefreshTick(v => v + 1)
+    } catch {
+      toast.error("设置预计续费时间失败，请重试")
+    } finally {
+      setQuickSavingLeadId(null)
+    }
   }
 
   async function handleCreateRenewalContract(row: RenewalCenterRow) {
@@ -516,7 +533,13 @@ export function RenewalCenter() {
                         </TableCell>
                         <TableCell className="w-[260px] max-w-[260px] whitespace-normal break-words align-top">
                           <div className="space-y-0.5">
-                            <p className="font-semibold leading-snug text-foreground break-words">{row.companyName}</p>
+                            <button
+                              type="button"
+                              onClick={() => setEditingRow(row)}
+                              className="text-left font-semibold leading-snug text-foreground break-words transition-colors hover:text-primary hover:underline"
+                            >
+                              {row.companyName}
+                            </button>
                             {row.contractNumber && (
                               <p className="text-xs text-muted-foreground break-all">合同号：{row.contractNumber}</p>
                             )}
@@ -557,6 +580,27 @@ export function RenewalCenter() {
                             }`}>
                               {formatDaysToRenewalLabel(row)}
                             </p>
+                            {!row.expectedRenewalDate && row.canEdit && row.serviceStartsOn && (
+                              <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                                {([
+                                  [3, "+3月"],
+                                  [6, "+6月"],
+                                  [12, "+12月"],
+                                ] as const).map(([months, label]) => (
+                                  <Button
+                                    key={months}
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    className="h-5 px-1.5 text-[10px]"
+                                    disabled={quickSavingLeadId === row.leadId}
+                                    onClick={() => void handleQuickSetRenewalDate(row, months)}
+                                  >
+                                    {label}
+                                  </Button>
+                                ))}
+                              </div>
+                            )}
                             {milestone.hitToday !== null && (
                               <Badge variant="outline" className="border-amber-400 bg-amber-50 text-[10px] text-amber-800">
                                 <Bell className="mr-1 h-2.5 w-2.5" />今日触发 {milestone.hitToday} 天提醒

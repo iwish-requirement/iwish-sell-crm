@@ -6,7 +6,6 @@ import { AlertTriangle, Boxes, Building2, CheckCircle2, Clock3, Wallet } from "l
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import type { AllocationRow } from "@/lib/services/department-allocation"
@@ -14,7 +13,6 @@ import {
   buildAllocationSalesMatrix,
   collectAllocationYears,
   formatMoneyDisplay,
-  formatPercentDisplay,
   type AllocationDashboardStats,
   type AllocationMatrixGranularity,
   type AllocationSalesMatrixRow,
@@ -33,21 +31,6 @@ type Props = {
   onSelectSalesperson: (salesperson: string) => void
 }
 
-function formatCnyNumber(value: number | null): string {
-  if (value === null || !Number.isFinite(value)) return "—"
-  return new Intl.NumberFormat("zh-CN", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(value)
-}
-
-function formatRawBreakdown(cny: number, usd: number): string | undefined {
-  const parts: string[] = []
-  if (cny > 0) parts.push(`CNY ${cny.toLocaleString("zh-CN")}`)
-  if (usd > 0) parts.push(`USD ${usd.toLocaleString("zh-CN")}`)
-  return parts.length ? parts.join(" + ") : undefined
-}
-
 export function AllocationDashboard({
   stats,
   matrixSourceRows,
@@ -62,13 +45,7 @@ export function AllocationDashboard({
 }: Props) {
   const [granularity, setGranularity] = useState<AllocationMatrixGranularity>("quarter")
   const [selectedYear, setSelectedYear] = useState<string>("all")
-  const [rateInput, setRateInput] = useState<string>("7")
   const [trendMode, setTrendMode] = useState<"count" | "cny" | "usd">("count")
-
-  const usdRate = useMemo(() => {
-    const parsed = Number(rateInput)
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : 7
-  }, [rateInput])
 
   const yearOptions = useMemo(() => collectAllocationYears(matrixSourceRows), [matrixSourceRows])
 
@@ -77,9 +54,8 @@ export function AllocationDashboard({
       buildAllocationSalesMatrix(matrixSourceRows, {
         granularity,
         year: selectedYear,
-        usdToCnyRate: usdRate,
       }),
-    [matrixSourceRows, granularity, selectedYear, usdRate],
+    [matrixSourceRows, granularity, selectedYear],
   )
 
   const cny = stats.currencyTotals.find(item => item.currency === "CNY")
@@ -121,68 +97,6 @@ export function AllocationDashboard({
       onSelectQuarter("all")
       onSelectMonth(periodKey)
     }
-  }
-
-  function renderMatrixDataCells(row: AllocationSalesMatrixRow) {
-    const assignedHigh = row.assignedRate !== null && row.assignedRate >= 0.8
-    const confirmedHigh = row.confirmedRate !== null && row.confirmedRate >= 0.5
-    const receivedHigh = row.receivedRate !== null && row.receivedRate >= 0.5
-    const baseTip = formatRawBreakdown(row.baseFeeRawCny, row.baseFeeRawUsd)
-    const receivedTip = formatRawBreakdown(row.receivedRawCny, row.receivedRawUsd)
-
-    return (
-      <>
-        <TableCell className="border-r text-center font-medium tabular-nums">{row.totalContracts}</TableCell>
-        <TableCell className="border-r text-center tabular-nums">{row.assignedCount}</TableCell>
-        <TableCell
-          className={`border-r text-center tabular-nums ${
-            assignedHigh ? "bg-emerald-100/70 font-semibold text-red-600" : ""
-          }`}
-        >
-          {formatPercentDisplay(row.assignedRate)}
-        </TableCell>
-        <TableCell className="border-r text-center tabular-nums">{row.confirmedCount}</TableCell>
-        <TableCell
-          className={`border-r text-center tabular-nums ${
-            confirmedHigh ? "bg-emerald-100/70 font-semibold text-red-600" : ""
-          }`}
-        >
-          {formatPercentDisplay(row.confirmedRate)}
-        </TableCell>
-        <TableCell className="border-r text-right tabular-nums" title={baseTip}>
-          {formatCnyNumber(row.baseFeeCnyEquivalent)}
-        </TableCell>
-        <TableCell className="border-r text-right tabular-nums" title={receivedTip}>
-          {formatCnyNumber(row.receivedCnyEquivalent)}
-        </TableCell>
-        <TableCell
-          className={`border-r text-center tabular-nums ${
-            receivedHigh ? "bg-emerald-100/70 font-semibold text-red-600" : ""
-          }`}
-        >
-          {formatPercentDisplay(row.receivedRate)}
-        </TableCell>
-        <TableCell className="border-r text-center tabular-nums">
-          {row.pendingCount > 0 ? <span className="font-medium text-amber-700">{row.pendingCount}</span> : 0}
-        </TableCell>
-        <TableCell className="border-r text-center tabular-nums">
-          {row.deliveryIssueCount > 0 ? (
-            <span className="font-semibold text-destructive">{row.deliveryIssueCount}</span>
-          ) : (
-            0
-          )}
-        </TableCell>
-        <TableCell className="max-w-[200px] text-xs">
-          {row.departmentNames.length > 0 ? (
-            <span className="line-clamp-2" title={row.departmentNames.join("、")}>
-              {row.departmentNames.join("、")}
-            </span>
-          ) : (
-            <span className="text-muted-foreground">—</span>
-          )}
-        </TableCell>
-      </>
-    )
   }
 
   return (
@@ -299,11 +213,11 @@ export function AllocationDashboard({
       <Card>
         <CardHeader className="flex flex-col gap-3 pb-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <CardTitle className="text-base font-bold">
-              分配中心数据统计（{granularity === "quarter" ? "分季度" : "分月份"} · 分销售）
+            <CardTitle className="text-sm font-semibold">
+              分配数量统计（{granularity === "quarter" ? "按季度" : "按月份"} · 分销售）
             </CardTitle>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              按合同签订时间汇总，USD 按汇率 {usdRate} 折算为 CNY；点击任意时间或销售行可联动筛选下方明细。
+              按合同签订时间归属，点击任意时间或销售可联动筛选下方明细
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -339,42 +253,22 @@ export function AllocationDashboard({
                 ))}
               </SelectContent>
             </Select>
-
-            <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <span>USD汇率</span>
-              <Input
-                type="number"
-                step="0.1"
-                min="1"
-                className="h-8 w-16 px-2 text-xs"
-                aria-label="USD 折算 CNY 汇率"
-                value={rateInput}
-                onChange={e => setRateInput(e.target.value)}
-              />
-            </label>
           </div>
         </CardHeader>
         <CardContent className="p-0">
           {matrix.periods.length === 0 ? (
             <p className="p-8 text-center text-sm text-muted-foreground">暂无可统计的分配合同数据</p>
           ) : (
-            <div className="w-full overflow-x-auto border-t">
-              <Table className="text-xs">
-                <TableHeader>
-                  <TableRow className="border-b">
-                    <TableHead className="border-r bg-[#93c47d] text-center font-bold text-foreground whitespace-nowrap">时间</TableHead>
-                    <TableHead className="border-r bg-[#93c47d] text-center font-bold text-foreground whitespace-nowrap">姓名</TableHead>
-                    <TableHead className="border-r bg-[#f9cb9c] text-center font-bold text-foreground whitespace-nowrap">合同总数</TableHead>
-                    <TableHead className="border-r bg-[#f9cb9c] text-center font-bold text-foreground whitespace-nowrap">已分配数</TableHead>
-                    <TableHead className="border-r bg-[#f9cb9c] text-center font-bold text-red-700 whitespace-nowrap">已分配/合同总数</TableHead>
-                    <TableHead className="border-r bg-[#f9cb9c] text-center font-bold text-foreground whitespace-nowrap">人员已确认数</TableHead>
-                    <TableHead className="border-r bg-[#f9cb9c] text-center font-bold text-red-700 whitespace-nowrap">人员确认率</TableHead>
-                    <TableHead className="border-r bg-[#f9cb9c] text-right font-bold text-foreground whitespace-nowrap">合同服务费-CNY</TableHead>
-                    <TableHead className="border-r bg-[#f9cb9c] text-right font-bold text-foreground whitespace-nowrap">已到账服务费-CNY</TableHead>
-                    <TableHead className="border-r bg-[#f9cb9c] text-center font-bold text-red-700 whitespace-nowrap">实际到账/合同预计</TableHead>
-                    <TableHead className="border-r bg-[#999999] text-center font-bold text-yellow-200 whitespace-nowrap">待分配数</TableHead>
-                    <TableHead className="border-r bg-[#999999] text-center font-bold text-yellow-200 whitespace-nowrap">送单异常数</TableHead>
-                    <TableHead className="bg-[#6aa84f] text-center font-bold text-white whitespace-nowrap">涉及接受部门</TableHead>
+            <div className="max-h-[380px] w-full overflow-auto border-t">
+              <Table className="text-sm">
+                <TableHeader className="sticky top-0 z-10 bg-muted/90 backdrop-blur">
+                  <TableRow>
+                    <TableHead className="w-[140px] border-r text-xs font-semibold">时间</TableHead>
+                    <TableHead className="w-[160px] border-r text-xs font-semibold">销售</TableHead>
+                    <TableHead className="text-right text-xs font-semibold">合同数</TableHead>
+                    <TableHead className="text-right text-xs font-semibold">已分配</TableHead>
+                    <TableHead className="text-right text-xs font-semibold">待分配</TableHead>
+                    <TableHead className="text-right text-xs font-semibold">人员已确认</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -395,20 +289,20 @@ export function AllocationDashboard({
                           return (
                             <TableRow
                               key={`${period.periodKey}-${row.salespersonKey}`}
-                              className={`cursor-pointer border-b ${
+                              className={`cursor-pointer ${
                                 row.isTotalRow
-                                  ? "bg-[#d9ead3]/75 font-semibold hover:bg-[#d9ead3]"
+                                  ? "border-b-2 bg-muted/40 font-semibold hover:bg-muted/70"
                                   : rowActive
                                     ? "bg-primary/10 hover:bg-primary/15"
-                                    : "hover:bg-muted/40"
+                                    : "hover:bg-muted/30"
                               }`}
                               onClick={() => handleSalesRowClick(period.periodKey, row)}
                             >
                               {idx === 0 && (
                                 <TableCell
                                   rowSpan={rowsInBlock.length}
-                                  className={`border-r text-center align-middle font-semibold whitespace-nowrap ${
-                                    periodActive ? "bg-[#6aa84f] text-white" : "bg-[#b6d7a8]/80 text-foreground"
+                                  className={`border-r align-middle font-medium whitespace-nowrap ${
+                                    periodActive ? "bg-primary/10 text-primary" : "bg-muted/20 text-foreground"
                                   }`}
                                   onClick={e => {
                                     e.stopPropagation()
@@ -418,19 +312,26 @@ export function AllocationDashboard({
                                   {period.periodLabel}
                                 </TableCell>
                               )}
-                              <TableCell
-                                className={`border-r whitespace-nowrap text-center ${
-                                  row.isTotalRow
-                                    ? "bg-[#b6d7a8]/70 font-bold text-foreground"
-                                    : "bg-[#d9ead3]/45 font-medium"
-                                }`}
-                              >
-                                <span className="inline-flex items-center gap-1">
-                                  {row.salespersonLabel}
-                                  {rowActive && <Badge variant="secondary" className="px-1 py-0 text-[10px]">已选</Badge>}
+                              <TableCell className="border-r whitespace-nowrap">
+                                <span className="inline-flex items-center gap-1.5">
+                                  {row.isTotalRow ? "合计" : row.salespersonLabel}
+                                  {rowActive && <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">已选</Badge>}
                                 </span>
                               </TableCell>
-                              {renderMatrixDataCells(row)}
+                              <TableCell className="text-right tabular-nums">{row.totalContracts}</TableCell>
+                              <TableCell className="text-right font-semibold tabular-nums text-foreground">
+                                {row.assignedCount}
+                              </TableCell>
+                              <TableCell className="text-right tabular-nums">
+                                {row.pendingCount > 0 ? (
+                                  <span className="font-medium text-amber-600">{row.pendingCount}</span>
+                                ) : (
+                                  <span className="text-muted-foreground">0</span>
+                                )}
+                              </TableCell>
+                              <TableCell className="text-right tabular-nums text-emerald-700">
+                                {row.confirmedCount}
+                              </TableCell>
                             </TableRow>
                           )
                         })}
@@ -439,11 +340,22 @@ export function AllocationDashboard({
                   })}
 
                   {matrix.periods.length > 1 && (
-                    <TableRow className="border-t-2 bg-muted/60 font-bold">
-                      <TableCell colSpan={2} className="border-r text-center whitespace-nowrap">
-                        全周期公司整体
+                    <TableRow className="border-t-2 bg-muted/60 font-semibold">
+                      <TableCell colSpan={2} className="border-r whitespace-nowrap">
+                        全周期合计
                       </TableCell>
-                      {renderMatrixDataCells(matrix.grandTotal)}
+                      <TableCell className="text-right tabular-nums">{matrix.grandTotal.totalContracts}</TableCell>
+                      <TableCell className="text-right tabular-nums">{matrix.grandTotal.assignedCount}</TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {matrix.grandTotal.pendingCount > 0 ? (
+                          <span className="text-amber-600">{matrix.grandTotal.pendingCount}</span>
+                        ) : (
+                          <span className="text-muted-foreground">0</span>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums text-emerald-700">
+                        {matrix.grandTotal.confirmedCount}
+                      </TableCell>
                     </TableRow>
                   )}
                 </TableBody>
