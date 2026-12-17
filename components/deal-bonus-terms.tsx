@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState, type ClipboardEvent } from "react"
+import { plainBonusTerms } from "@/lib/services/bonus-terms-plain"
 import { MAX_BONUS_TERMS_HTML_LENGTH } from "@/lib/services/deal-contract-fields"
 
 const allowed = new Set([
@@ -80,9 +81,9 @@ export function DealBonusTermsEditor({ id, text, html, onChange }: BonusTerms & 
   }, [text, html])
 
   function update(editor: HTMLDivElement) {
-    const text = editor.innerText.trim()
-    const formatted = text ? cleanMarkup(editor.innerHTML) : null
+    const formatted = editor.innerText.trim() ? cleanMarkup(editor.innerHTML) : null
     const html = formatted?.querySelector("table,strong,em,u,ul,ol") ? formatted.innerHTML : ""
+    const text = formatted ? plainBonusTerms(formatted.innerHTML) : ""
     lastEdited.current = { text, html }
     onChange(text, html)
   }
