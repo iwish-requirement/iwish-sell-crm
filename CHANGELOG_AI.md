@@ -3,6 +3,26 @@
 > 本文件用于记录 AI 助手在本仓库内做出的重要结构/逻辑变更，方便你审计、回顾与回滚。
 > 按时间倒序追加；同一天多次修改可在同一日期下追加小节。
 
+## 2026-12-22
+
+### iseo-seo-contracts-readonly-api: 新增供 iSEO 数据系统单向拉取的只读 SEO 合同接口
+
+**变更点**
+- 新增数据库迁移 `supabase/migrations/20261222120000_iseo_seo_contracts_readonly_rpc.sql`：
+  - 新增只读函数 `public.rpc_iseo_seo_contracts(p_updated_since, p_include_history, p_include_sem, p_limit, p_offset)`（`STABLE SECURITY DEFINER SET search_path = ''`），撤销 `public` / `anon` / `authenticated` 权限，仅授予 `service_role`。
+  - 支持读取成交线索合同（首签 / 续约 / 追加）与已发布历史合同提交记录；内置 `serviceEndsOn -> public.contracts.end_date -> crm_renewal_records.expected_renewal_date` 三级到期日回退、`crm_allocation.handoffs -> public.lead_project_assignments` 双轨部门识别与续约自动闭环状态。
+  - `bonusTerms` 仅返回纯文本（剔除残余 HTML 标签、不返回 `bonusTermsHtml`）；`attachments` 仅返回 `{ name, path }` 元数据。
+- 新增只读路由 `app/api/v1/integrations/iseo/seo-contracts/route.ts` 并在 `middleware.ts` 的 `isPublicPath` 加入该路径：
+  - 未配置 `CRM_ISEO_SYNC_TOKEN` 时默认关闭并返回 `503 ISEO_SYNC_DISABLED`；启用后复用 `authorizeOperations()` 做恒定时间 Bearer Token 校验，并对分页/增量参数做 Zod 严格校验，响应头强制 `Cache-Control: private, no-store`。
+- 新增 PGlite 数据库测试 `tests/database/iseo-seo-contracts.mjs`。
+
+**影响范围**
+- 零修改现有业务表结构、零改动现有送运营队列（`CRM_OPERATIONS_BASE_URL`）及所有 CRM 前端页面。
+- 上线说明：生产 Supabase 需直接执行单条新迁移 SQL `supabase/migrations/20261222120000_iseo_seo_contracts_readonly_rpc.sql`（切勿使用 `supabase db push --include-all`）；在 Cloudflare Workers 环境变量中配置 `CRM_ISEO_SYNC_TOKEN` 后接口即生效。
+
+**回滚方式**
+- 移除 `CRM_ISEO_SYNC_TOKEN` 即可立即关闭接口（返回 `503`）；如需彻底回滚，撤销本 PR 并在数据库执行 `drop function if exists public.rpc_iseo_seo_contracts(timestamptz, boolean, boolean, integer, integer);`。
+
 ## 2026-09-15
 
 ### global-public-pool-access: 公海池全员可见与认领规则收敛

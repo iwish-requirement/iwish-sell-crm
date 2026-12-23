@@ -250,3 +250,9 @@
 - 仪表盘加入独立超时与重试、数据库聚合以及客户和成员分页。数据库迁移生效前，沿用原有统计查询。
 - Cloudflare 的生产域名路由由控制台维护，Wrangler 配置发布应用代码和资源。
 - 应用版本更新为 `2026-11-18-01`。
+
+## 2026-12-22
+
+- `20261222120000_iseo_seo_contracts_readonly_rpc.sql`：新增只读 SQL RPC `public.rpc_iseo_seo_contracts`（仅授权 `service_role`），按 SEO 板块与承接部门筛选已提交的成交合同与已发布历史合同，对齐续费中心到期日回退、旧分配部门回退及续约自动闭环口径，且仅输出纯文本激励条款与安全附件元数据。
+- 新增只读 API 路由 `GET /api/v1/integrations/iseo/seo-contracts` 并在 `middleware.ts` 放行路由白名单；未配置 `CRM_ISEO_SYNC_TOKEN` 时默认关闭返回 `503`，启用后使用恒定时间 Bearer Token 鉴权并强制 `Cache-Control: private, no-store`，供 iSEO 数据系统单向只读拉取 SEO 客户合同。
+- 新增 PGlite 数据库回归测试 `tests/database/iseo-seo-contracts.mjs`。
