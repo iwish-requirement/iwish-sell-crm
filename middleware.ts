@@ -18,6 +18,7 @@ function isPublicPath(pathname: string): boolean {
   // 允许 Next.js 静态资源与基础文件不经鉴权
   if (
     pathname === '/api/version' || pathname === '/api/v1/crm/handoff-staffing' ||
+    pathname === '/api/v1/integrations/iseo/seo-contracts' ||
     pathname === '/api/jobs/operations-handoffs' ||
     pathname === '/api/jobs/crm-protection' ||
     pathname === '/api/jobs/renewal-notify' ||
