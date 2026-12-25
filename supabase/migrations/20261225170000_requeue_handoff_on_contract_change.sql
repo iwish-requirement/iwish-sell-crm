@@ -10,6 +10,9 @@ begin
   if new.submitted is null then
     return null;
   end if;
+  if tg_op = 'UPDATE' and old.submitted is not distinct from new.submitted then
+    return null;
+  end if;
   perform crm_allocation.enqueue_operations_assignment(a.id)
   from crm_allocation.assignments a
   where a.lead_id = new.lead_id
@@ -26,12 +29,17 @@ drop trigger if exists queue_operations_contract on public.deal_contract_submiss
 create trigger queue_operations_contract
 after insert or update of submitted on public.deal_contract_submissions
 for each row
-when (new.submitted is not null and old.submitted is distinct from new.submitted)
 execute function crm_allocation.queue_operations_contract();
 
 create or replace function crm_allocation.queue_operations_history()
 returns trigger language plpgsql security definer set search_path = '' as $$
 begin
+  if tg_op = 'UPDATE'
+     and old.data is not distinct from new.data
+     and old.finance is not distinct from new.finance
+     and old.attachments is not distinct from new.attachments then
+    return null;
+  end if;
   perform crm_allocation.enqueue_operations_assignment(a.id)
   from crm_allocation.assignments a
   where a.history_id = new.history_id
@@ -48,11 +56,6 @@ drop trigger if exists queue_operations_history on crm_allocation.history_submis
 create trigger queue_operations_history
 after insert or update of data, finance, attachments on crm_allocation.history_submissions
 for each row
-when (
-  old.data is distinct from new.data
-  or old.finance is distinct from new.finance
-  or old.attachments is distinct from new.attachments
-)
 execute function crm_allocation.queue_operations_history();
 
 -- 已经填进合同、还没进当前交接单的结束日和失效日，随这次迁移推一次。正文相同的不升版本。
