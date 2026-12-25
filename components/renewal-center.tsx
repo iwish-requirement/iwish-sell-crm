@@ -770,6 +770,7 @@ function RenewalDetailSheet({
   const [salesNote, setSalesNote] = useState(row.salesNote ?? "")
   const [contractFollowup, setContractFollowup] = useState(row.contractFollowup ?? "")
   const [lostReason, setLostReason] = useState(row.lostReason ?? "")
+  const [lostOn, setLostOn] = useState(row.lostOn ?? "")
   const [receivedAmount, setReceivedAmount] = useState(
     row.receivedAmount !== null && row.receivedAmount !== undefined ? String(row.receivedAmount) : "",
   )
@@ -783,6 +784,10 @@ function RenewalDetailSheet({
 
   async function handleSave() {
     if (!editable) return
+    if (renewalStatus === "lost" && !/^\d{4}-\d{2}-\d{2}$/.test(lostOn.trim())) {
+      toast.error("请填写失效日期", { description: "标成不再续费时要写客户实际停止合作的日期，没有这一天不能保存，也不会推给运营系统。" })
+      return
+    }
     setSaving(true)
     try {
       await saveRenewalRecord(row.leadId, {
@@ -793,7 +798,8 @@ function RenewalDetailSheet({
         renewalStatus,
         salesNote: salesNote.trim() || null,
         contractFollowup: contractFollowup.trim() || null,
-        lostReason: lostReason.trim() || null,
+        lostReason: renewalStatus === "lost" ? lostReason.trim() || null : null,
+        lostOn: renewalStatus === "lost" ? lostOn.trim() : null,
         ...(canManageContracts
           ? {
               receivedAmount: receivedAmount.trim() || null,
@@ -809,7 +815,9 @@ function RenewalDetailSheet({
       toast.error("保存失败", {
         description: msg.includes("manual_renewal_close")
           ? "仅合同管理员可手动核销为「已续费（已到账）」，正常续费请走「发起续约合同」并由财务确认到账。"
-          : "请检查日期或金额格式后重试。",
+          : msg.includes("lost_on")
+            ? "标成不再续费时要填写失效日期。"
+            : "请检查日期或金额格式后重试。",
       })
     } finally {
       setSaving(false)
@@ -1006,17 +1014,30 @@ function RenewalDetailSheet({
             </div>
 
             {renewalStatus === "lost" && (
-              <div className="space-y-1.5 sm:col-span-2">
-                <Label htmlFor="renewal-lost-reason">失效 / 不续费原因</Label>
-                <Textarea
-                  id="renewal-lost-reason"
-                  rows={2}
-                  disabled={!editable}
-                  placeholder="填写客户暂停或不续费的主要原因"
-                  value={lostReason}
-                  onChange={e => setLostReason(e.target.value)}
-                />
-              </div>
+              <>
+                <div className="space-y-1.5">
+                  <Label htmlFor="renewal-lost-on">失效日期 <span className="text-destructive">*</span></Label>
+                  <Input
+                    id="renewal-lost-on"
+                    type="date"
+                    disabled={!editable}
+                    required
+                    value={lostOn}
+                    onChange={e => setLostOn(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label htmlFor="renewal-lost-reason">失效 / 不续费原因</Label>
+                  <Textarea
+                    id="renewal-lost-reason"
+                    rows={2}
+                    disabled={!editable}
+                    placeholder="填写客户不再续费的主要原因"
+                    value={lostReason}
+                    onChange={e => setLostReason(e.target.value)}
+                  />
+                </div>
+              </>
             )}
           </div>
 

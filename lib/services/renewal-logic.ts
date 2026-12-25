@@ -135,6 +135,7 @@ export type RenewalCenterRow = {
   salesNote?: string | null
   contractFollowup?: string | null
   lostReason?: string | null
+  lostOn?: string | null
   receivedAmount?: number | null
   receivedCurrency?: string | null
   receivedAt?: string | null
@@ -163,6 +164,7 @@ export type RenewalRecordUpdatePayload = {
   salesNote?: string | null
   contractFollowup?: string | null
   lostReason?: string | null
+  lostOn?: string | null
   receivedAmount?: string | null
   receivedCurrency?: string | null
   receivedAt?: string | null
